@@ -1,0 +1,48 @@
+# YERNEX · Windows masaüstü paketleme (electron-builder)
+# Çıktılar: dist/YERNEX-Setup-<sürüm>.exe (NSIS kurulum) · dist/YERNEX-Portable-<sürüm>.exe (kurulumsuz)
+appId: com.shevodesign.yernex
+productName: YERNEX
+copyright: Copyright © 2026 Shevodesign
+
+directories:
+  output: dist
+  buildResources: electron/resources
+
+# app.asar yalnızca Electron kabuğunu içerir. Next.js sunucusu (kendi node_modules'üyle)
+# asar dışında resources/server altına kopyalanır; kök node_modules pakete alınmaz.
+files:
+  - electron/main.mjs
+  - package.json
+  - "!node_modules/**/*"
+extraResources:
+  - from: .desktop-server
+    to: server
+    filter:
+      - "**/*"
+
+# electron-builder extraResources'taki üst düzey node_modules'ü atlar; afterPack kopyalar ve doğrular.
+afterPack: scripts/desktop/after-pack.cjs
+
+asar: true
+npmRebuild: false
+nodeGypRebuild: false
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+  icon: electron/resources/icon.png
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: YERNEX
+  artifactName: YERNEX-Setup-${version}.${ext}
+
+portable:
+  artifactName: YERNEX-Portable-${version}.${ext}

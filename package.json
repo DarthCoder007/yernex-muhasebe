@@ -2,6 +2,9 @@
   "name": "on-muhasebe",
   "version": "0.1.0",
   "private": true,
+  "description": "YERNEX · by Shevodesign — startup ve KOBİ'ler için akıllı ön muhasebe",
+  "author": "Shevodesign",
+  "main": "electron/main.mjs",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -9,7 +12,13 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:e2e": "node tests/e2e/step3.e2e.mjs && node tests/e2e/step4.e2e.mjs && node tests/e2e/step5.e2e.mjs && node tests/e2e/step6.e2e.mjs"
+    "test:e2e": "node tests/e2e/step3.e2e.mjs && node tests/e2e/step4.e2e.mjs && node tests/e2e/step5.e2e.mjs && node tests/e2e/step6.e2e.mjs",
+    "electron:dev": "node scripts/desktop/dev.mjs",
+    "electron:prepare": "next build && node scripts/desktop/prepare-standalone.mjs",
+    "electron:start": "electron .",
+    "electron:env": "node scripts/desktop/copy-env.mjs",
+    "electron:icon": "electron scripts/desktop/make-icon.mjs",
+    "electron:build": "npm run electron:prepare && electron-builder --win --x64"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.15.0",
@@ -37,6 +46,8 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "prisma": "^6.19.3",

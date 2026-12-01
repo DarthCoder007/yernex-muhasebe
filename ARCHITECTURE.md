@@ -243,10 +243,23 @@ A1/A2'de `DATABASE_URL` ve `AUTH_SECRET` kurulum paketinin içine girer ve **pak
 - Yeni: `desktop/` (Electron `main.ts` + `preload.ts` **veya** `src-tauri/`), `electron-builder.yml` / `tauri.conf.json`
 - `package.json` → `desktop:dev`, `desktop:build` betikleri
 
+### 10.6 Uygulanan yapı (Adım 8 · Electron, hibrit)
+| Parça | Görev |
+|---|---|
+| `next.config.ts` → `output: "standalone"` | İzole sunucu çıktısı (`.next/standalone/server.js`). `next dev` / `next start` çalışmaya devam eder (`next start` yalnızca uyarı basar). |
+| `scripts/desktop/prepare-standalone.mjs` | Standalone'u `.desktop-server/`'a kopyalar: junction'ları çözer, **`.env*` / `src/` / `storage/` hariç**, `static` + `public` ekler, doğrular. |
+| `electron/main.mjs` | Hibrit başlatma: `YERNEX_REMOTE_URL` → uzak sunucu · `YERNEX_DEV_URL` → `next dev` · aksi halde boş port + `utilityProcess` ile gömülü sunucu (`127.0.0.1`, pencere `localhost` üzerinden). 1440×900 (min 1024×700), `#0B0F14`, sabit başlık, dış linkler `shell.openExternal`, tek örnek kilidi, kapanışta sunucu sonlandırma. |
+| `scripts/desktop/after-pack.cjs` | electron-builder'ın atladığı sunucu `node_modules`'ünü kopyalar; Prisma motoru + `.env` yokluğunu doğrular. |
+| `electron-builder.yml` | `dist/YERNEX-Setup-<v>.exe` (NSIS) + `dist/YERNEX-Portable-<v>.exe`; asar yalnızca kabuk. |
+| Ayarlar | Paketli: `%APPDATA%YERNEX.env` (`npm run electron:env` kopyalar) · fişler `%APPDATA%YERNEXstorage` · günlük `%APPDATA%YERNEXlogsserver.log`. |
+
+**SaaS'a geçiş:** `%APPDATA%YERNEX.env` içine tek satır `YERNEX_REMOTE_URL=https://…` — yeniden paketleme gerekmez; o modda yerel sunucu başlatılmaz ve veritabanı bilgisi gerekmez.
+
 ---
 
 ## 11. Yol Haritası
 - [x] Adım 1–6: çekirdek ön muhasebe, raporlar, YERNEX marka, AI asistan
 - [x] Adım 7: **Obsidian & Emerald** teması — OKLCH token'ları (`globals.css`), varsayılan koyu + açık tema (`theme-provider`, `theme-toggle`), hareket sistemi (`--ease-spring`, `yx-page` / `yx-stagger` / `yx-lift` / `yx-edge`), KPI `CountUp`, sayfa geçişi (`(dashboard)/template.tsx`)
-- [ ] Adım 8: masaüstü paketleme (§10 kararına göre)
+- [x] Adım 8: Electron masaüstü (hibrit: gömülü / uzak) — §10.6
+- [ ] Kod imzalama sertifikası (SmartScreen uyarısı) ve otomatik güncelleme (electron-updater)
 - [ ] Üretim: fiş deposunu Supabase Storage/S3'e taşıma, GİB e-Fatura entegratörü

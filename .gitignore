@@ -43,3 +43,7 @@ next-env.d.ts
 
 # yüklenen fiş/fatura dosyaları (yerel depolama)
 /storage/
+
+# masaüstü (Electron) derleme çıktıları
+/dist/
+/.desktop-server/
