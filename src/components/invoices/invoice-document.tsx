@@ -4,6 +4,7 @@ import { amountToWordsTr } from "@/lib/num-to-words-tr";
 import { TEVKIFAT_CODES, UNIT_CODES, VAT_EXEMPTION_CODES } from "@/services/tax-engine";
 import type { InvoiceDetail } from "@/services/invoice.service";
 import { cn } from "@/lib/utils";
+import { BrandLogo } from "@/components/brand";
 
 const unitLabel = (code: string) => UNIT_CODES.find((u) => u.code === code)?.label ?? code;
 
@@ -188,9 +189,15 @@ export function InvoiceDocument({ invoice: inv }: { invoice: InvoiceDetail }) {
         </table>
       </section>
 
-      <footer className="mt-10 border-t border-neutral-200 pt-3 text-[10px] text-neutral-500">
-        Bu çıktı bilgilendirme amaçlı önizlemedir; yasal e-Fatura / e-Arşiv belgesi değildir. Resmî belge GİB veya özel
-        entegratör üzerinden düzenlenir.
+      <footer className="mt-10 flex items-end justify-between gap-6 border-t border-neutral-200 pt-3 text-[10px] text-neutral-500">
+        <p className="max-w-[70%]">
+          Bu çıktı bilgilendirme amaçlı önizlemedir; yasal e-Fatura / e-Arşiv belgesi değildir. Resmî belge GİB veya özel
+          entegratör üzerinden düzenlenir.
+        </p>
+        <p className="flex shrink-0 items-center gap-1.5 text-neutral-400 [print-color-adjust:exact]">
+          <span>Hazırlayan</span>
+          <BrandLogo size="sm" className="text-neutral-700" />
+        </p>
       </footer>
     </article>
   );

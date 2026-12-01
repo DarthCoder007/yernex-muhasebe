@@ -40,6 +40,9 @@ import {
 import type { ContactOption } from "@/services/contact.service";
 import type { FxRates } from "@/services/exchange-rate.service";
 import { createInvoiceAction } from "@/app/(dashboard)/satislar/actions";
+import { useAiPrefill } from "@/lib/ai/prefill-store";
+import type { InvoicePrefill } from "@/lib/ai/types";
+import { AiFilledBadge } from "@/components/ai/ai-filled-badge";
 
 type Line = {
   key: string;
@@ -97,7 +100,22 @@ function toTaxInput(l: Line): TaxLineInput | null {
   };
 }
 
-export function InvoiceForm({ direction, contacts, rates, today }: Props) {
+/**
+ * YERNEX AI'dan gelen ön doldurma aksiyonunu benimseyip formu yeniden kurar
+ * (sayfa zaten açıkken gelen yeni komut da formu baştan doldurur).
+ */
+export function InvoiceForm(props: Props) {
+  const [prefill, setPrefill] = useState<InvoicePrefill>();
+  const [formKey, setFormKey] = useState(0);
+  useAiPrefill("invoice", (pf) => {
+    if (pf.direction !== props.direction) return;
+    setPrefill(pf);
+    setFormKey((k) => k + 1);
+  });
+  return <InvoiceFormInner key={formKey} {...props} prefill={prefill} />;
+}
+
+function InvoiceFormInner({ direction, contacts, rates, today, prefill }: Props & { prefill?: InvoicePrefill }) {
   const router = useRouter();
   const isSale = direction === "SATIS";
   const keySeq = useRef(1);
@@ -114,19 +132,34 @@ export function InvoiceForm({ direction, contacts, rates, today }: Props) {
     tevkifatCode: "",
   });
 
-  const [contact, setContact] = useState<ContactOption | null>(null);
-  const [type, setType] = useState<InvoiceTypeValue>("E_ARSIV");
+  const initialContact = contacts.find((c) => c.id === prefill?.contactId) ?? null;
+  const initialType: InvoiceTypeValue = isSale && initialContact?.isEInvoiceUser ? "E_FATURA" : "E_ARSIV";
+  const initialCurrency: CurrencyCode = prefill?.currency ?? initialContact?.currency ?? "TRY";
+
+  const [contact, setContact] = useState<ContactOption | null>(initialContact);
+  const [type, setType] = useState<InvoiceTypeValue>(initialType);
   const [typeTouched, setTypeTouched] = useState(false);
-  const [series, setSeries] = useState(DEFAULT_SERIES.E_ARSIV);
+  const [series, setSeries] = useState(DEFAULT_SERIES[initialType]);
   const [invoiceNumber, setInvoiceNumber] = useState("");
   const [issueDate, setIssueDate] = useState(today);
   const [dueDate, setDueDate] = useState(addDays(today, 30));
-  const [currency, setCurrency] = useState<CurrencyCode>("TRY");
-  const [exchangeRate, setExchangeRate] = useState("");
+  const [currency, setCurrency] = useState<CurrencyCode>(initialCurrency);
+  const [exchangeRate, setExchangeRate] = useState(initialCurrency === "TRY" ? "" : trNum(rates[initialCurrency].buying));
   const [stopajRate, setStopajRate] = useState("0");
   const [notes, setNotes] = useState("");
   const [lines, setLines] = useState<Line[]>(() => [
-    { key: "l0", name: "", description: "", quantity: "1", unit: "C62", unitPrice: "", discountRate: "", vatRate: "20", vatExemptionCode: "", tevkifatCode: "" },
+    {
+      key: "l0",
+      name: prefill?.itemName ?? "",
+      description: "",
+      quantity: prefill?.quantity ?? "1",
+      unit: "C62",
+      unitPrice: prefill?.unitPrice ?? "",
+      discountRate: "",
+      vatRate: prefill?.vatRate ?? "20",
+      vatExemptionCode: "",
+      tevkifatCode: "",
+    },
   ]);
 
   const [errors, setErrors] = useState<Record<string, string[] | undefined>>({});
@@ -253,6 +286,12 @@ export function InvoiceForm({ direction, contacts, rates, today }: Props) {
   return (
     <div className="space-y-6">
       <FormAlert message={formError} />
+      {prefill && (
+        <div className="yx-rise flex flex-wrap items-center gap-2 rounded-xl border border-violet-500/20 bg-violet-500/5 px-4 py-3 text-sm">
+          <AiFilledBadge />
+          <span className="text-muted-foreground">Alanları kontrol edin; taslak olarak kaydedebilir veya onaylayabilirsiniz.</span>
+        </div>
+      )}
 
       {/* Belge başlığı */}
       <Card>

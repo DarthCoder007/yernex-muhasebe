@@ -16,8 +16,11 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: { default: "Ön Muhasebe", template: "%s · Ön Muhasebe" },
-  description: "Startup ve KOBİ'ler için ön muhasebe, faturalandırma, cari hesap ve nakit akışı yönetimi.",
+  title: { default: "YERNEX · by Shevodesign", template: "%s · YERNEX" },
+  description: "YERNEX — startup ve KOBİ'ler için ön muhasebe, faturalandırma, cari hesap, nakit akışı ve YERNEX AI finans asistanı.",
+  applicationName: "YERNEX",
+  authors: [{ name: "Shevodesign" }],
+  creator: "Shevodesign",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

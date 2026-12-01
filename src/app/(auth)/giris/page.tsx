@@ -9,8 +9,8 @@ export default function LoginPage() {
   return (
     <div className="space-y-8">
       <div className="space-y-1.5">
-        <h1 className="text-2xl font-semibold tracking-tight">Tekrar hoş geldiniz</h1>
-        <p className="text-sm text-muted-foreground">Hesabınıza giriş yapın.</p>
+        <h1 className="text-2xl font-semibold tracking-tight">YERNEX’e tekrar hoş geldiniz</h1>
+        <p className="text-sm text-muted-foreground">Hesabınıza giriş yapın ve finanslarınızı yönetmeye devam edin.</p>
       </div>
       {/* LoginForm ?next= parametresini okur; Cache Components için Suspense gerekir. */}
       <Suspense fallback={<div className="h-56 animate-pulse rounded-lg bg-muted/50" />}>

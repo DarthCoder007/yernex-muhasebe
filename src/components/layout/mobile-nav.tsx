@@ -1,0 +1,36 @@
+"use client";
+
+import { useState } from "react";
+import { usePathname } from "next/navigation";
+import { MenuIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { BrandLogo } from "@/components/brand";
+import { NavLinks } from "./nav-links";
+
+/** lg altındaki ekranlarda yan menünün yerini alan çekmece; bağlantıya tıklanınca kapanır. */
+export function MobileNav() {
+  const [open, setOpen] = useState(false);
+  const pathname = usePathname();
+  const closeOnLink = (e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).closest("a")) setOpen(false);
+  };
+  return (
+    <Sheet open={open} onOpenChange={setOpen}>
+      <SheetTrigger render={<Button variant="ghost" size="icon" className="lg:hidden" aria-label="Menüyü aç" />}>
+        <MenuIcon />
+      </SheetTrigger>
+      <SheetContent side="left" className="w-72 gap-0 bg-sidebar p-0 text-sidebar-foreground">
+        <SheetHeader className="h-16 justify-center border-b px-5">
+          <SheetTitle className="sr-only">Ana menü</SheetTitle>
+          <BrandLogo />
+        </SheetHeader>
+        <nav className="space-y-1 px-3 py-4" aria-label="Ana menü" onClickCapture={closeOnLink}>
+          <NavLinks group="main" pathname={pathname} />
+          <div className="my-3 border-t" />
+          <NavLinks group="footer" pathname={pathname} />
+        </nav>
+      </SheetContent>
+    </Sheet>
+  );
+}

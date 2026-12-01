@@ -8,7 +8,7 @@ export default function RegisterPage() {
   return (
     <div className="space-y-8">
       <div className="space-y-1.5">
-        <h1 className="text-2xl font-semibold tracking-tight">Hesap oluşturun</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">YERNEX hesabınızı oluşturun</h1>
         <p className="text-sm text-muted-foreground">
           Kayıttan sonra şirket bilgilerinizi birkaç adımda tanımlayacağız.
         </p>

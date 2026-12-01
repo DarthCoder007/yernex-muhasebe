@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { BrandMark } from "@/components/brand";
+import { BrandLogo } from "@/components/brand";
 import { ActiveNavLinks, NavLinks } from "./nav-links";
 
 /**
@@ -10,10 +10,10 @@ import { ActiveNavLinks, NavLinks } from "./nav-links";
  */
 export function AppSidebar() {
   return (
-    <aside className="sticky top-0 flex h-screen w-64 print:hidden shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground">
+    <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground lg:flex print:hidden">
       <div className="flex h-16 items-center px-5">
-        <Link href="/">
-          <BrandMark />
+        <Link href="/" className="rounded-lg transition-opacity hover:opacity-85">
+          <BrandLogo />
         </Link>
       </div>
 

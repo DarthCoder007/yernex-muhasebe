@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense, cache } from "react";
-import { BrandMark } from "@/components/brand";
+import { BrandLogo } from "@/components/brand";
 import { requireUser } from "@/lib/auth/session";
 import { listUserCompanies } from "@/services/company.service";
 import { CompanyWizard } from "./company-wizard";
@@ -12,7 +12,7 @@ export default function CreateCompanyPage() {
   return (
     <div className="min-h-screen bg-muted/40">
       <header className="flex h-16 items-center justify-between border-b bg-background px-8">
-        <BrandMark />
+        <BrandLogo />
         <Suspense>
           <BackLink />
         </Suspense>

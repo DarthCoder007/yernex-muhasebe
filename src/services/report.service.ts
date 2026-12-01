@@ -392,3 +392,134 @@ export async function getAccountantReport(actor: Actor, input: ReportPeriodInput
     generatedAt: new Date().toISOString(),
   };
 }
+
+// -----------------------------------------------------------------------------
+// YERNEX AI sorguları — asistan bu fonksiyonlarla canlı rakam üretir
+// -----------------------------------------------------------------------------
+
+/** Bu ayın tahmini KDV pozisyonu (dashboard KPI'ı ile aynı hesap). */
+export async function getVatSummary(actor: Actor): Promise<VatPosition & { month: string }> {
+  await authorize(actor, "read");
+  const month = todayIstanbul().slice(0, 7);
+  const vat = await getVatPositionForRange(actor.companyId, `${month}-01`, monthEnd(month));
+  return { ...vat, month };
+}
+
+export type OverdueReceivables = {
+  count: number;
+  amountTry: string;
+  /** En çok geciken ilk kayıtlar */
+  items: { id: string; invoiceNumber: string | null; contactName: string; dueDate: string; overdueDays: number; currency: string; remaining: string }[];
+};
+
+/** Vadesi geçmiş, tahsil edilmemiş satış faturaları (en eski vade önce). */
+export async function getOverdueReceivables(actor: Actor, limit = 5): Promise<OverdueReceivables> {
+  await authorize(actor, "read");
+  const today = todayIstanbul();
+  const [stats, rows] = await Promise.all([
+    getInvoiceStats(actor, "SATIS"),
+    prisma.invoice.findMany({
+      where: {
+        companyId: actor.companyId,
+        direction: "SATIS",
+        type: { not: "PROFORMA" },
+        status: { in: ["ONAYLANDI", "KISMI_ODENDI"] },
+        dueDate: { lt: new Date(`${today}T00:00:00Z`) },
+      },
+      include: { contact: { select: { name: true } } },
+      orderBy: [{ dueDate: "asc" }, { issueDate: "asc" }],
+      take: limit,
+    }),
+  ]);
+  return {
+    count: stats.overdueCount,
+    amountTry: stats.overdueTry,
+    items: rows.map((i) => {
+      const due = dateOnly(i.dueDate!);
+      return {
+        id: i.id,
+        invoiceNumber: i.invoiceNumber,
+        contactName: i.contact.name,
+        dueDate: due,
+        overdueDays: Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${due}T00:00:00Z`)) / 86_400_000),
+        currency: i.currency,
+        remaining: toDecimal(i.payableTotal).minus(toDecimal(i.paidAmount)).toFixed(2),
+      };
+    }),
+  };
+}
+
+export type CashForecast = {
+  days: number;
+  from: string;
+  to: string;
+  cash: CashPosition;
+  /** Vadesi ufuk içinde (gecikmişler dahil) olan açık alacaklar */
+  inflowTry: string;
+  inflowCount: number;
+  /** Vadesi ufuk içinde olan açık alış faturaları + ödenmemiş giderler */
+  outflowTry: string;
+  outflowCount: number;
+  /** Net nakit + tahsilatlar − ödemeler */
+  projectedTry: string;
+  burn: BurnRunway;
+};
+
+/**
+ * Kayıtlı belgelere dayalı nakit akışı tahmini. Henüz kaydedilmemiş düzenli giderler
+ * (kira, maaş vb.) dahil değildir; bunun için son 3 ayın ortalama gideri ayrıca döner.
+ */
+export async function getCashForecast(actor: Actor, days = 30): Promise<CashForecast> {
+  await authorize(actor, "read");
+  const today = todayIstanbul();
+  const end = new Date(`${today}T00:00:00Z`);
+  end.setUTCDate(end.getUTCDate() + days);
+  const to = dateOnly(end);
+  const currentMonth = today.slice(0, 7);
+  const burnMonths = [-3, -2, -1].map((n) => addMonths(currentMonth, n));
+
+  const fx = await getTcmbRates();
+  const [cash, flows, [inv], [exp]] = await Promise.all([
+    getCashPosition(actor, fx),
+    getMonthlyFlows(actor.companyId, burnMonths[0], burnMonths[2]),
+    prisma.$queryRaw<{ in_total: string | null; in_count: bigint; out_total: string | null; out_count: bigint }[]>(Prisma.sql`
+      SELECT
+        SUM(CASE WHEN "direction" = 'SATIS' THEN ROUND(("payableTotal" - "paidAmount") * "exchangeRate", 2) END)::text AS in_total,
+        COUNT(*) FILTER (WHERE "direction" = 'SATIS') AS in_count,
+        SUM(CASE WHEN "direction" = 'ALIS' THEN ROUND(("payableTotal" - "paidAmount") * "exchangeRate", 2) END)::text AS out_total,
+        COUNT(*) FILTER (WHERE "direction" = 'ALIS') AS out_count
+      FROM "Invoice"
+      WHERE "companyId" = ${actor.companyId} AND "type" <> 'PROFORMA'
+        AND "status" IN ('ONAYLANDI','KISMI_ODENDI')
+        AND COALESCE("dueDate", "issueDate") <= ${to}::date
+    `),
+    prisma.$queryRaw<{ total: string | null; count: bigint }[]>(Prisma.sql`
+      SELECT SUM(ROUND(("payableAmount" - "paidAmount") * "exchangeRate", 2))::text AS total, COUNT(*) AS count
+      FROM "Expense"
+      WHERE "companyId" = ${actor.companyId} AND "status" IN ('ODENMEDI','KISMI_ODENDI')
+        AND COALESCE("dueDate", "expenseDate") <= ${to}::date
+    `),
+  ]);
+
+  const inflow = new Decimal(inv?.in_total ?? 0);
+  const outflow = new Decimal(inv?.out_total ?? 0).plus(exp?.total ?? 0);
+  return {
+    days,
+    from: today,
+    to,
+    cash,
+    inflowTry: inflow.toFixed(2),
+    inflowCount: Number(inv?.in_count ?? 0),
+    outflowTry: outflow.toFixed(2),
+    outflowCount: Number(inv?.out_count ?? 0) + Number(exp?.count ?? 0),
+    projectedTry: new Decimal(cash.netCashTry).plus(inflow).minus(outflow).toFixed(2),
+    burn: computeBurnRunway(cash.netCashTry, flows),
+  };
+}
+
+/** Yılbaşından bugüne KKEG özeti (mali müşavir raporuyla aynı kaynak). */
+export async function getKkegSummary(actor: Actor) {
+  const today = todayIstanbul();
+  const report = await getAccountantReport(actor, { from: `${today.slice(0, 4)}-01-01`, to: today });
+  return { period: report.period, ...report.summary.kkeg };
+}

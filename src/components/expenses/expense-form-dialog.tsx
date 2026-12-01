@@ -40,6 +40,9 @@ import type { ContactOption } from "@/services/contact.service";
 import type { ExpenseCategoryDTO } from "@/services/expense.service";
 import type { FxRates } from "@/services/exchange-rate.service";
 import { createExpenseAction } from "@/app/(dashboard)/giderler/actions";
+import { useAiPrefill } from "@/lib/ai/prefill-store";
+import type { ExpensePrefill } from "@/lib/ai/types";
+import { AiFilledBadge } from "@/components/ai/ai-filled-badge";
 
 type Props = {
   categories: ExpenseCategoryDTO[];
@@ -57,12 +60,22 @@ const MAX_FILE = 5 * 1024 * 1024;
 export function ExpenseFormDialog(props: Props) {
   const [open, setOpen] = useState(false);
   const [formKey, setFormKey] = useState(0);
+  const [prefill, setPrefill] = useState<ExpensePrefill>();
+  // YERNEX AI / hızlı aksiyon: dialog'u ön doldurulmuş açar.
+  useAiPrefill("expense", (pf) => {
+    setPrefill(pf);
+    setFormKey((k) => k + 1);
+    setOpen(true);
+  });
   return (
     <Dialog
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
-        if (o) setFormKey((k) => k + 1);
+        if (o) {
+          setPrefill(undefined);
+          setFormKey((k) => k + 1);
+        }
       }}
     >
       <DialogTrigger render={<Button className="h-9" />}>
@@ -70,16 +83,27 @@ export function ExpenseFormDialog(props: Props) {
       </DialogTrigger>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Yeni Gider / Fiş</DialogTitle>
+          <DialogTitle className="flex items-center gap-2">
+            Yeni Gider / Fiş
+            {prefill && Object.keys(prefill).length > 0 && <AiFilledBadge />}
+          </DialogTitle>
           <DialogDescription>Fiş veya faturasız giderleri kaydedin; KDV ve stopaj otomatik hesaplanır.</DialogDescription>
         </DialogHeader>
-        <ExpenseForm key={formKey} {...props} onDone={() => setOpen(false)} />
+        <ExpenseForm key={formKey} {...props} prefill={prefill} onDone={() => setOpen(false)} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function ExpenseForm({ categories, contacts, accounts, rates, today, onDone }: Props & { onDone: () => void }) {
+function ExpenseForm({
+  categories,
+  contacts,
+  accounts,
+  rates,
+  today,
+  prefill,
+  onDone,
+}: Props & { prefill?: ExpensePrefill; onDone: () => void }) {
   const router = useRouter();
   const [state, formAction, pending] = useActionState(async (prev: FormState, fd: FormData) => {
     const res = await createExpenseAction(prev, fd);
@@ -92,15 +116,16 @@ function ExpenseForm({ categories, contacts, accounts, rates, today, onDone }: P
   }, {});
   const fe = (k: string) => state.fieldErrors?.[k]?.[0];
 
-  const [categoryId, setCategoryId] = useState("");
-  const [isKkeg, setIsKkeg] = useState(false);
+  const initialCategory = categories.find((c) => c.id === prefill?.categoryId);
+  const [categoryId, setCategoryId] = useState(initialCategory?.id ?? "");
+  const [isKkeg, setIsKkeg] = useState(prefill?.isKkeg ?? initialCategory?.isKkegDefault ?? false);
   const [contact, setContact] = useState<ContactOption | null>(null);
-  const [currency, setCurrency] = useState<CurrencyCode>("TRY");
-  const [exchangeRate, setExchangeRate] = useState("");
-  const [netAmount, setNetAmount] = useState("");
-  const [vatRate, setVatRate] = useState("20");
+  const [currency, setCurrency] = useState<CurrencyCode>(prefill?.currency ?? "TRY");
+  const [exchangeRate, setExchangeRate] = useState(currency === "TRY" ? "" : trNum(rates[currency].buying));
+  const [netAmount, setNetAmount] = useState(prefill?.netAmount ?? "");
+  const [vatRate, setVatRate] = useState(prefill?.vatRate ?? "20");
   const [stopajRate, setStopajRate] = useState("0");
-  const [paidNow, setPaidNow] = useState(true);
+  const [paidNow, setPaidNow] = useState(prefill?.paidNow ?? true);
   const [fileError, setFileError] = useState<string>();
   const [fileName, setFileName] = useState<string>();
 
@@ -183,7 +208,7 @@ function ExpenseForm({ categories, contacts, accounts, rates, today, onDone }: P
         </Field>
 
         <Field label="Açıklama" htmlFor="exp-desc" error={fe("description")} className="sm:col-span-2">
-          <Input id="exp-desc" name="description" maxLength={500} placeholder="Örn. Ofis kırtasiye alımı" className="h-10" />
+          <Input id="exp-desc" name="description" maxLength={500} defaultValue={prefill?.description} placeholder="Örn. Ofis kırtasiye alımı" className="h-10" />
         </Field>
 
         <Field label="Belge / Fiş No" htmlFor="exp-doc" error={fe("documentNumber")}>
@@ -360,3 +385,4 @@ function SumLine({ label, value, strong }: { label: string; value: string; stron
     </div>
   );
 }
+

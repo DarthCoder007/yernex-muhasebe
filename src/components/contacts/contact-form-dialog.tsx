@@ -25,6 +25,9 @@ import { CONTACT_TYPES, describeTaxNumber, type ContactTypeValue } from "@/lib/v
 import { cn } from "@/lib/utils";
 import type { ContactDTO } from "@/services/contact.service";
 import { saveContactAction } from "@/app/(dashboard)/cariler/actions";
+import { useAiPrefill } from "@/lib/ai/prefill-store";
+import type { ContactPrefill } from "@/lib/ai/types";
+import { AiFilledBadge } from "@/components/ai/ai-filled-badge";
 
 type Props = {
   contact?: ContactDTO;
@@ -35,14 +38,24 @@ type Props = {
 export function ContactFormDialog({ contact, defaultType }: Props) {
   const [open, setOpen] = useState(false);
   const [formKey, setFormKey] = useState(0);
+  const [prefill, setPrefill] = useState<ContactPrefill>();
   const editing = !!contact;
+  // YERNEX AI: yalnızca "Yeni Cari" dialog'u ön doldurulmuş açılır (düzenleme dialog'ları tüketmez).
+  useAiPrefill(editing ? null : "contact", (pf) => {
+    setPrefill(pf);
+    setFormKey((k) => k + 1);
+    setOpen(true);
+  });
 
   return (
     <Dialog
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
-        if (o) setFormKey((k) => k + 1); // her açılışta temiz form
+        if (o) {
+          setPrefill(undefined);
+          setFormKey((k) => k + 1); // her açılışta temiz form
+        }
       }}
     >
       <DialogTrigger render={<Button variant={editing ? "outline" : "default"} className="h-9" />}>
@@ -51,18 +64,21 @@ export function ContactFormDialog({ contact, defaultType }: Props) {
       </DialogTrigger>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{editing ? "Cari Kartı Düzenle" : "Yeni Cari Kart"}</DialogTitle>
+          <DialogTitle className="flex items-center gap-2">
+            {editing ? "Cari Kartı Düzenle" : "Yeni Cari Kart"}
+            {prefill && <AiFilledBadge />}
+          </DialogTitle>
           <DialogDescription>
             Fatura ve ekstrelerde kullanılacak müşteri / tedarikçi bilgileri.
           </DialogDescription>
         </DialogHeader>
-        <ContactForm key={formKey} contact={contact} defaultType={defaultType} onDone={() => setOpen(false)} />
+        <ContactForm key={formKey} contact={contact} defaultType={prefill?.type ?? defaultType} prefill={prefill} onDone={() => setOpen(false)} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function ContactForm({ contact, defaultType, onDone }: Props & { onDone: () => void }) {
+function ContactForm({ contact, defaultType, prefill, onDone }: Props & { prefill?: ContactPrefill; onDone: () => void }) {
   const router = useRouter();
   const [state, action, pending] = useActionState(async (prev: Parameters<typeof saveContactAction>[0], fd: FormData) => {
     const res = await saveContactAction(prev, fd);
@@ -74,7 +90,8 @@ function ContactForm({ contact, defaultType, onDone }: Props & { onDone: () => v
     return res;
   }, {});
 
-  const v = (k: keyof ContactDTO) => state.values?.[k] ?? (contact?.[k] as string | null | undefined) ?? "";
+  const v = (k: keyof ContactDTO) =>
+    state.values?.[k] ?? (contact?.[k] as string | null | undefined) ?? (prefill?.[k as keyof ContactPrefill] as string | undefined) ?? "";
   const fe = (k: string) => state.fieldErrors?.[k]?.[0];
 
   const [type, setType] = useState<string>(v("type") || defaultType || "MUSTERI");

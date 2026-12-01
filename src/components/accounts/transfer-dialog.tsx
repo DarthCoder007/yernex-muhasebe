@@ -27,19 +27,31 @@ import type { FormState } from "@/lib/form-state";
 import type { AccountDTO } from "@/services/account.service";
 import type { FxRates } from "@/services/exchange-rate.service";
 import { transferAction } from "@/app/(dashboard)/kasa-banka/actions";
+import { useAiPrefill } from "@/lib/ai/prefill-store";
+import type { TransferPrefill } from "@/lib/ai/types";
+import { AiFilledBadge } from "@/components/ai/ai-filled-badge";
 
 type Props = { accounts: AccountDTO[]; rates: FxRates["rates"]; today: string };
 
 export function TransferDialog(props: Props) {
   const [open, setOpen] = useState(false);
   const [formKey, setFormKey] = useState(0);
+  const [prefill, setPrefill] = useState<TransferPrefill>();
   const disabled = props.accounts.length < 2;
+  useAiPrefill(disabled ? null : "transfer", (pf) => {
+    setPrefill(pf);
+    setFormKey((k) => k + 1);
+    setOpen(true);
+  });
   return (
     <Dialog
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
-        if (o) setFormKey((k) => k + 1);
+        if (o) {
+          setPrefill(undefined);
+          setFormKey((k) => k + 1);
+        }
       }}
     >
       <DialogTrigger
@@ -49,10 +61,13 @@ export function TransferDialog(props: Props) {
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Hesaplar Arası Virman</DialogTitle>
+          <DialogTitle className="flex items-center gap-2">
+            Hesaplar Arası Virman
+            {prefill && Object.keys(prefill).length > 0 && <AiFilledBadge />}
+          </DialogTitle>
           <DialogDescription>Kasa, banka ve kart hesaplarınız arasında para transferi.</DialogDescription>
         </DialogHeader>
-        <TransferForm key={formKey} {...props} onDone={() => setOpen(false)} />
+        <TransferForm key={formKey} {...props} prefill={prefill} onDone={() => setOpen(false)} />
       </DialogContent>
     </Dialog>
   );
@@ -61,7 +76,7 @@ export function TransferDialog(props: Props) {
 /** "42.0757" → "42,0757" (TR girişi için) */
 const trNum = (s: string) => s.replace(".", ",");
 
-function TransferForm({ accounts, rates, today, onDone }: Props & { onDone: () => void }) {
+function TransferForm({ accounts, rates, today, prefill, onDone }: Props & { prefill?: TransferPrefill; onDone: () => void }) {
   const router = useRouter();
   const [state, action, pending] = useActionState(async (prev: FormState, fd: FormData) => {
     const res = await transferAction(prev, fd);
@@ -74,10 +89,18 @@ function TransferForm({ accounts, rates, today, onDone }: Props & { onDone: () =
   }, {});
   const fe = (k: string) => state.fieldErrors?.[k]?.[0];
 
-  const [sourceId, setSourceId] = useState(accounts[0]?.id ?? "");
-  const [targetId, setTargetId] = useState(accounts.find((a) => a.id !== accounts[0]?.id)?.id ?? "");
-  const [amount, setAmount] = useState("");
-  const [rate, setRate] = useState("");
+  const initialSource = accounts.find((a) => a.id === prefill?.sourceAccountId) ?? accounts[0];
+  const initialTarget =
+    accounts.find((a) => a.id === prefill?.targetAccountId && a.id !== initialSource?.id) ??
+    accounts.find((a) => a.id !== initialSource?.id);
+  const [sourceId, setSourceId] = useState(initialSource?.id ?? "");
+  const [targetId, setTargetId] = useState(initialTarget?.id ?? "");
+  const [amount, setAmount] = useState(prefill?.amount ?? "");
+  const [rate, setRate] = useState(() =>
+    initialSource && initialTarget && initialSource.currency !== initialTarget.currency
+      ? trNum(suggestPairRate(initialSource.currency, initialTarget.currency, rates) ?? "")
+      : "",
+  );
   const [targetManual, setTargetManual] = useState<string | null>(null);
   const [fee, setFee] = useState("");
 

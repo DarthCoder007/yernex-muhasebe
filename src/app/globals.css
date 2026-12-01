@@ -7,7 +7,7 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
+  --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -139,4 +139,59 @@
 @media print {
   @page { size: A4; margin: 12mm; }
   html, body { background: white !important; }
+}
+
+/* -----------------------------------------------------------------------------
+ * YERNEX — mikro etkileşimler
+ * ---------------------------------------------------------------------------*/
+@layer base {
+  ::selection {
+    background: color-mix(in oklab, var(--color-violet-500) 25%, transparent);
+  }
+  /* Klavye odağı: tüm etkileşimli öğelerde tutarlı halka */
+  a:focus-visible,
+  [role="button"]:focus-visible,
+  [role="tab"]:focus-visible,
+  [role="listitem"]:focus-visible {
+    @apply rounded-md outline-none ring-3 ring-ring/50;
+  }
+}
+
+@utility yx-lift {
+  transition:
+    transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 180ms ease,
+    background-color 150ms ease;
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 30px -12px color-mix(in oklab, var(--color-foreground) 25%, transparent);
+  }
+  &:active {
+    transform: translateY(0);
+  }
+}
+
+@keyframes yx-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@utility yx-rise {
+  animation: yx-rise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yx-lift,
+  .yx-lift:hover {
+    transform: none;
+  }
+  .yx-rise {
+    animation: none;
+  }
 }

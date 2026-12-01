@@ -173,7 +173,7 @@ function Kpi({
   valueClassName?: string;
 }) {
   const body = (
-    <Card className={cn("h-full", href && "transition-colors hover:bg-muted/30")}>
+    <Card className={cn("h-full", href && "yx-lift hover:bg-muted/30")}>
       <CardHeader className="flex flex-row items-center justify-between">
         <CardTitle className="text-sm font-medium text-muted-foreground">{label}</CardTitle>
         <Icon className="size-4 text-muted-foreground" />

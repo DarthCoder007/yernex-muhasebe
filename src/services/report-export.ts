@@ -206,7 +206,7 @@ function addTableSheet<R>(wb: ExcelJS.Workbook, name: string, title: string, col
 
 export async function buildXlsx(report: AccountantReport): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
-  wb.creator = "Ön Muhasebe";
+  wb.creator = "YERNEX";
   wb.created = new Date(report.generatedAt);
   const p = `${report.period.from.split("-").reverse().join(".")} – ${report.period.to.split("-").reverse().join(".")}`;
   const who = `${report.company.name} (${report.company.taxIdType} ${report.company.taxNumber})`;

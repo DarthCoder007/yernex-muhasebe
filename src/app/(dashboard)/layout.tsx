@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { AiAssistantProvider } from "@/components/ai/ai-assistant";
 import { AppHeader } from "@/components/layout/app-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
+import { QuickDock } from "@/components/layout/quick-dock";
 import { getDashboardContext } from "@/lib/active-company";
 
 /**
@@ -27,9 +28,13 @@ async function DashboardFrame({ children }: { children: React.ReactNode }) {
   const { user, companies, activeCompany } = await getDashboardContext();
 
   return (
-    <AiAssistantProvider companyName={activeCompany.name}>
+    <AiAssistantProvider companyName={activeCompany.name} canWrite={activeCompany.role !== "VIEWER"}>
       <AppHeader companies={companies} activeCompanyId={activeCompany.id} user={user} />
-      <main className="mx-auto w-full max-w-[1600px] flex-1 px-8 py-8 print:max-w-none print:p-0">{children}</main>
+      {/* pb-28: alttaki hızlı aksiyon dock'u içeriği örtmesin */}
+      <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 pt-6 pb-28 sm:px-6 lg:px-8 lg:pt-8 print:max-w-none print:p-0">
+        {children}
+      </main>
+      <QuickDock />
     </AiAssistantProvider>
   );
 }
@@ -37,7 +42,7 @@ async function DashboardFrame({ children }: { children: React.ReactNode }) {
 function DashboardSkeleton() {
   return (
     <>
-      <div className="flex h-16 items-center gap-4 border-b bg-background px-8">
+      <div className="flex h-16 items-center gap-4 border-b bg-background px-4 lg:px-8">
         <div className="h-10 w-72 animate-pulse rounded-lg bg-muted" />
         <div className="ml-auto flex gap-3">
           <div className="h-10 w-56 animate-pulse rounded-lg bg-muted" />
@@ -45,7 +50,7 @@ function DashboardSkeleton() {
           <div className="size-9 animate-pulse rounded-full bg-muted" />
         </div>
       </div>
-      <div className="mx-auto w-full max-w-[1600px] px-8 py-8">
+      <div className="mx-auto w-full max-w-[1600px] px-4 py-6 lg:px-8 lg:py-8">
         <div className="mb-8 h-8 w-64 animate-pulse rounded bg-muted" />
         <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
           {[0, 1, 2, 3].map((i) => (
