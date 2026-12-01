@@ -38,7 +38,7 @@ export function BrandLogo({ className, compact = false, byline = true, size = "m
         <span
           aria-hidden
           className={cn(
-            "relative grid shrink-0 place-items-center bg-gradient-to-br from-indigo-500 via-violet-600 to-fuchsia-600 font-black text-white shadow-sm shadow-violet-600/30 ring-1 ring-white/20",
+            "relative grid shrink-0 place-items-center bg-gradient-to-br from-emerald-400 via-emerald-600 to-teal-700 font-black text-white shadow-sm shadow-emerald-600/30 ring-1 ring-white/20",
             s.mark,
           )}
         >

@@ -287,7 +287,7 @@ function InvoiceFormInner({ direction, contacts, rates, today, prefill }: Props 
     <div className="space-y-6">
       <FormAlert message={formError} />
       {prefill && (
-        <div className="yx-rise flex flex-wrap items-center gap-2 rounded-xl border border-violet-500/20 bg-violet-500/5 px-4 py-3 text-sm">
+        <div className="yx-rise flex flex-wrap items-center gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-4 py-3 text-sm">
           <AiFilledBadge />
           <span className="text-muted-foreground">Alanları kontrol edin; taslak olarak kaydedebilir veya onaylayabilirsiniz.</span>
         </div>

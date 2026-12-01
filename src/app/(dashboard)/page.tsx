@@ -4,6 +4,7 @@ import { AlertTriangleIcon, ChevronRightIcon, FlameIcon, LandmarkIcon, PercentIc
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageHeader } from "@/components/layout/page-header";
 import { DueBadge, KkegBadge } from "@/components/finance/status-badges";
+import { CountUp } from "@/components/finance/count-up";
 import { IncomeExpenseChart } from "@/components/dashboard/income-expense-chart";
 import { getActor, getDashboardContext } from "@/lib/active-company";
 import { Decimal, formatMoney, type CurrencyCode } from "@/lib/money";
@@ -27,6 +28,7 @@ export default async function OverviewPage() {
       <div className="space-y-6">
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Kpi
+            index={0}
             icon={LandmarkIcon}
             label="Net Nakit Durumu"
             value={formatMoney(netCash)}
@@ -39,11 +41,12 @@ export default async function OverviewPage() {
             href="/kasa-banka"
           />
           <Kpi
+            index={1}
             icon={FlameIcon}
             label="Runway & Burn Rate"
             value={d.burn.sustainable ? "Sürdürülebilir / Kârlı" : `${d.burn.runwayMonths!.replace(".", ",")} ay`}
             tone={d.burn.sustainable ? "success" : Number(d.burn.runwayMonths) < 6 ? "danger" : undefined}
-            valueClassName={d.burn.sustainable ? "text-lg" : undefined}
+            valueClassName={d.burn.sustainable ? "text-lg tracking-normal" : undefined}
             lines={[
               d.burn.sustainable
                 ? `Aylık net nakit üretimi ${formatMoney(new Decimal(d.burn.monthlyNetBurn).abs())}`
@@ -53,6 +56,7 @@ export default async function OverviewPage() {
             ]}
           />
           <Kpi
+            index={2}
             icon={PercentIcon}
             label={d.vat.kind === "ODENECEK" ? "Bu Ay Tahmini Ödenecek KDV" : "Bu Ay Devreden KDV"}
             value={formatMoney(d.vat.amount)}
@@ -65,6 +69,7 @@ export default async function OverviewPage() {
             href="/raporlar"
           />
           <Kpi
+            index={3}
             icon={AlertTriangleIcon}
             label="Vadesi Geçmiş Alacaklar"
             value={formatMoney(d.overdue.amountTry)}
@@ -156,6 +161,7 @@ export default async function OverviewPage() {
 }
 
 function Kpi({
+  index,
   icon: Icon,
   label,
   value,
@@ -164,6 +170,7 @@ function Kpi({
   href,
   valueClassName,
 }: {
+  index: number;
   icon: React.ComponentType<{ className?: string }>;
   label: string;
   value: string;
@@ -173,21 +180,26 @@ function Kpi({
   valueClassName?: string;
 }) {
   const body = (
-    <Card className={cn("h-full", href && "yx-lift hover:bg-muted/30")}>
+    <Card
+      className={cn("yx-edge yx-stagger h-full", href && "yx-lift")}
+      style={{ "--i": index } as React.CSSProperties}
+    >
       <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle className="text-sm font-medium text-muted-foreground">{label}</CardTitle>
-        <Icon className="size-4 text-muted-foreground" />
+        <CardTitle className="text-[11px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">{label}</CardTitle>
+        <span className="grid size-8 place-items-center rounded-lg bg-primary/10 text-primary ring-1 ring-primary/15">
+          <Icon className="size-4" />
+        </span>
       </CardHeader>
       <CardContent>
         <p
           className={cn(
-            "text-2xl font-semibold tabular-nums",
+            "text-[1.75rem] leading-tight font-semibold tracking-tight tabular-nums",
             tone === "danger" && "text-rose-700 dark:text-rose-400",
             tone === "success" && "text-emerald-700 dark:text-emerald-400",
             valueClassName,
           )}
         >
-          {value}
+          <CountUp value={value} />
         </p>
         <div className="mt-2 space-y-0.5">
           {lines.map((l) => (

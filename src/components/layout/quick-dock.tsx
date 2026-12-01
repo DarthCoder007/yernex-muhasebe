@@ -40,7 +40,7 @@ export function QuickDock() {
         {canWrite && (
           <>
             <Link href="/satislar/yeni" className={item} title="Yeni satış faturası">
-              <FilePlus2Icon className="size-4 text-indigo-600 transition-transform group-hover:-translate-y-px dark:text-indigo-400" />
+              <FilePlus2Icon className="size-4 text-sky-600 transition-transform group-hover:-translate-y-px dark:text-sky-400" />
               <span className="hidden sm:inline">Yeni Fatura</span>
               <span className="sr-only sm:hidden">Yeni Fatura</span>
             </Link>
@@ -63,7 +63,7 @@ export function QuickDock() {
           aria-keyshortcuts="Control+K"
           className={cn(
             item,
-            "bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-sm shadow-violet-600/30 hover:from-violet-600 hover:to-indigo-600 hover:text-white hover:brightness-110",
+            "bg-gradient-to-r from-emerald-600 to-teal-700 text-white shadow-sm shadow-emerald-600/30 hover:from-emerald-600 hover:to-teal-700 hover:text-white hover:brightness-110",
           )}
         >
           <SparklesIcon className="size-4" />

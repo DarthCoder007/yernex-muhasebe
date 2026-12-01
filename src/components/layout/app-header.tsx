@@ -4,6 +4,7 @@ import { CompanySwitcher } from "./company-switcher";
 import { FxBadge } from "./fx-badge";
 import { UserMenu } from "./user-menu";
 import { MobileNav } from "./mobile-nav";
+import { ThemeToggle } from "./theme-toggle";
 import type { CompanySummary } from "@/services/company.service";
 
 export function AppHeader({
@@ -27,6 +28,7 @@ export function AppHeader({
             <FxBadge />
           </Suspense>
         </div>
+        <ThemeToggle />
         <AiAssistantButton />
         <UserMenu name={user.name} email={user.email} />
       </div>

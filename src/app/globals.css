@@ -50,78 +50,86 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* -----------------------------------------------------------------------------
+ * YERNEX · Obsidian & Emerald — tema token'ları
+ * Açık: soğuk gri zemin + beyaz kartlar · Koyu: antrasit/obsidyen (#0B0F14 / #121821)
+ * Vurgu: zümrüt (emerald). Gelir/gider grafiği renkleri dataviz doğrulayıcısından geçti.
+ * ---------------------------------------------------------------------------*/
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  --background: oklch(0.982 0.003 236);
+  --foreground: oklch(0.2 0.018 255);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: oklch(0.2 0.018 255);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.2 0.018 255);
+  --primary: oklch(0.508 0.118 165.6);
+  --primary-foreground: oklch(0.985 0.01 165);
+  --secondary: oklch(0.955 0.006 240);
+  --secondary-foreground: oklch(0.24 0.02 255);
+  --muted: oklch(0.955 0.006 240);
+  --muted-foreground: oklch(0.5 0.022 255);
+  --accent: oklch(0.95 0.035 166);
+  --accent-foreground: oklch(0.32 0.08 166);
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  /* Gelir/gider grafiği (dataviz paleti, açık yüzeyde doğrulandı) */
-  --viz-income: #257de0;
-  --viz-expense: #f47230;
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --border: oklch(0.912 0.007 245);
+  --input: oklch(0.89 0.008 245);
+  --ring: oklch(0.696 0.17 162.5);
+  --chart-1: oklch(0.508 0.118 165.6);
+  --chart-2: oklch(0.6 0.13 185);
+  --chart-3: oklch(0.7 0.15 162);
+  --chart-4: oklch(0.43 0.03 255);
+  --chart-5: oklch(0.769 0.188 70);
+  /* Gelir/gider grafiği (dataviz doğrulayıcısı: açık yüzey, tüm kontroller PASS) */
+  --viz-income: #067a5c;
+  --viz-expense: #ef6a28;
+  --glow: oklch(0.696 0.17 162.5 / 0.35);
+  --radius: 0.75rem;
+  --sidebar: oklch(0.975 0.004 240);
+  --sidebar-foreground: oklch(0.24 0.02 255);
+  --sidebar-primary: oklch(0.508 0.118 165.6);
+  --sidebar-primary-foreground: oklch(0.985 0.01 165);
+  --sidebar-accent: oklch(0.94 0.03 166);
+  --sidebar-accent-foreground: oklch(0.3 0.08 166);
+  --sidebar-border: oklch(0.912 0.007 245);
+  --sidebar-ring: oklch(0.696 0.17 162.5);
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
+  --background: oklch(0.165 0.012 252);
+  --foreground: oklch(0.955 0.006 240);
+  --card: oklch(0.205 0.016 256);
+  --card-foreground: oklch(0.955 0.006 240);
+  --popover: oklch(0.225 0.017 256);
+  --popover-foreground: oklch(0.955 0.006 240);
+  --primary: oklch(0.765 0.177 163.2);
+  --primary-foreground: oklch(0.2 0.04 166);
+  --secondary: oklch(0.26 0.017 256);
+  --secondary-foreground: oklch(0.955 0.006 240);
+  --muted: oklch(0.25 0.016 256);
+  --muted-foreground: oklch(0.7 0.016 250);
+  --accent: oklch(0.29 0.045 166);
+  --accent-foreground: oklch(0.9 0.08 166);
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --viz-income: #338ced;
+  --border: oklch(1 0 0 / 8%);
+  --input: oklch(1 0 0 / 13%);
+  --ring: oklch(0.696 0.17 162.5);
+  --chart-1: oklch(0.765 0.177 163.2);
+  --chart-2: oklch(0.72 0.12 185);
+  --chart-3: oklch(0.6 0.13 162);
+  --chart-4: oklch(0.7 0.02 250);
+  --chart-5: oklch(0.828 0.189 84);
+  /* Gelir/gider grafiği (dataviz doğrulayıcısı: #121821 yüzey, tüm kontroller PASS) */
+  --viz-income: #25b984;
   --viz-expense: #e76624;
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --glow: oklch(0.765 0.177 163.2 / 0.28);
+  --sidebar: oklch(0.18 0.014 253);
+  --sidebar-foreground: oklch(0.93 0.006 240);
+  --sidebar-primary: oklch(0.765 0.177 163.2);
+  --sidebar-primary-foreground: oklch(0.2 0.04 166);
+  --sidebar-accent: oklch(0.26 0.03 166);
+  --sidebar-accent-foreground: oklch(0.93 0.06 166);
+  --sidebar-border: oklch(1 0 0 / 7%);
+  --sidebar-ring: oklch(0.696 0.17 162.5);
 }
 
 @layer base {
@@ -142,39 +150,90 @@
 }
 
 /* -----------------------------------------------------------------------------
- * YERNEX — mikro etkileşimler
+ * YERNEX — hareket sistemi (Obsidian & Emerald)
+ * Yaylar CSS linear() ile; ek kütüphane yok. prefers-reduced-motion'da kapanır.
  * ---------------------------------------------------------------------------*/
+@theme {
+  /* Sert-hızlı yay (≈ stiffness 380, damping 30): küçük aşma, hızlı oturma */
+  --ease-spring: linear(0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 12.9%, 0.938 16.7%, 1.017 19.4%, 1.067, 1.089 24.3%, 1.093 26.8%, 1.081 29.7%, 1.012 39.6%, 0.995 45.5%, 1.001 61%, 1);
+  /* Aşmasız, keskin yavaşlama */
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 @layer base {
   ::selection {
-    background: color-mix(in oklab, var(--color-violet-500) 25%, transparent);
+    background: color-mix(in oklab, var(--color-emerald-500) 28%, transparent);
   }
-  /* Klavye odağı: tüm etkileşimli öğelerde tutarlı halka */
+  /* Klavye odağı: tüm etkileşimli öğelerde tutarlı zümrüt halka */
   a:focus-visible,
   [role="button"]:focus-visible,
   [role="tab"]:focus-visible,
   [role="listitem"]:focus-visible {
     @apply rounded-md outline-none ring-3 ring-ring/50;
   }
+  /* Finansal rakamlar her yerde eşit genişlikte */
+  .tabular-nums {
+    font-feature-settings: "tnum" 1, "zero" 1;
+  }
+  /* Tablo satırı: üzerine gelince solda zümrüt vurgu çizgisi */
+  tbody [data-slot="table-row"] {
+    transition:
+      background-color 150ms ease,
+      box-shadow 180ms var(--ease-out-quint);
+  }
+  tbody [data-slot="table-row"]:hover {
+    box-shadow: inset 2px 0 0 var(--primary);
+  }
+  /* Butonlar: basınca hafif çökme */
+  [data-slot="button"]:not(:disabled):active {
+    transform: scale(0.97);
+  }
+  [data-slot="button"] {
+    transition-property: color, background-color, border-color, box-shadow, transform, filter, opacity;
+    transition-timing-function: var(--ease-out-quint);
+  }
 }
 
+/* KPI / tıklanabilir kart: kalkış + zümrüt parlama */
 @utility yx-lift {
   transition:
-    transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    box-shadow 180ms ease,
+    transform 200ms var(--ease-spring),
+    box-shadow 200ms ease,
     background-color 150ms ease;
   &:hover {
     transform: translateY(-2px);
-    box-shadow: 0 10px 30px -12px color-mix(in oklab, var(--color-foreground) 25%, transparent);
+    box-shadow:
+      0 0 0 1px color-mix(in oklab, var(--primary) 35%, transparent),
+      0 14px 34px -14px var(--glow);
   }
   &:active {
     transform: translateY(0);
   }
 }
 
+/* Kartın üst kenarında ince zümrüt ışık çizgisi */
+@utility yx-edge {
+  position: relative;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0 12% auto;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--primary) 70%, transparent), transparent);
+    opacity: 0.55;
+    transition: opacity 200ms ease, inset 300ms var(--ease-out-quint);
+    pointer-events: none;
+  }
+  &:hover::before {
+    opacity: 1;
+    inset: 0 4% auto;
+  }
+}
+
 @keyframes yx-rise {
   from {
     opacity: 0;
-    transform: translateY(12px) scale(0.98);
+    transform: translateY(14px) scale(0.97);
   }
   to {
     opacity: 1;
@@ -182,16 +241,45 @@
   }
 }
 
+/* Dock / banner girişi: yaylı */
 @utility yx-rise {
-  animation: yx-rise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: yx-rise 520ms var(--ease-spring) backwards;
+}
+
+@keyframes yx-page {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Sayfa/sekme geçişi: 120 ms hızlı solma + kayma */
+@utility yx-page {
+  animation: yx-page 160ms var(--ease-out-quint) backwards;
+}
+
+/* Liste öğelerinde kademeli giriş: style={{ "--i": index }} */
+@utility yx-stagger {
+  animation: yx-page 260ms var(--ease-out-quint) backwards;
+  animation-delay: calc(min(var(--i, 0), 8) * 40ms);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .yx-lift,
-  .yx-lift:hover {
+  .yx-lift:hover,
+  [data-slot="button"]:active {
     transform: none;
   }
-  .yx-rise {
+  .yx-rise,
+  .yx-page,
+  .yx-stagger {
     animation: none;
+  }
+  .yx-edge::before {
+    transition: none;
   }
 }

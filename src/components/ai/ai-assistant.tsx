@@ -81,7 +81,7 @@ export function AiAssistantButton() {
     <Button
       onClick={toggle}
       aria-label="YERNEX AI asistanını aç (Ctrl+K)"
-      className="h-10 gap-2 bg-gradient-to-r from-violet-600 to-indigo-600 px-3 text-white shadow-sm shadow-indigo-500/20 transition-[filter,transform] hover:from-violet-600 hover:to-indigo-600 hover:brightness-110 active:scale-[0.98] sm:px-4"
+      className="h-10 gap-2 bg-gradient-to-r from-emerald-600 to-teal-700 px-3 text-white shadow-sm shadow-emerald-500/25 transition-[filter,transform] hover:from-emerald-600 hover:to-teal-700 hover:brightness-110 active:scale-[0.98] sm:px-4"
     >
       <SparklesIcon />
       <span className="hidden sm:inline">YERNEX AI</span>
@@ -184,7 +184,7 @@ function AiAssistantSheet({
       <SheetContent side="right" className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-md" initialFocus={inputRef}>
         <SheetHeader className="border-b px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <span className="grid size-9 place-items-center rounded-xl bg-gradient-to-br from-indigo-500 via-violet-600 to-fuchsia-600 text-white shadow-sm shadow-violet-600/30">
+            <span className="grid size-9 place-items-center rounded-xl bg-gradient-to-br from-emerald-400 via-emerald-600 to-teal-700 text-white shadow-sm shadow-emerald-600/30">
               <SparklesIcon className="size-4" />
             </span>
             <div className="min-w-0">
@@ -223,9 +223,9 @@ function AiAssistantSheet({
                     type="button"
                     onClick={() => send(prompt, command)}
                     disabled={thinking}
-                    className="group flex items-center gap-3 rounded-xl border bg-card px-3 py-2.5 text-left text-sm transition-all hover:-translate-y-px hover:border-violet-500/30 hover:bg-violet-500/5 hover:shadow-sm focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50"
+                    className="group flex items-center gap-3 rounded-xl border bg-card px-3 py-2.5 text-left text-sm transition-all hover:-translate-y-px hover:border-emerald-500/30 hover:bg-emerald-500/5 hover:shadow-sm focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50"
                   >
-                    <span className="grid size-7 place-items-center rounded-lg bg-violet-500/10 text-violet-700 dark:text-violet-300">
+                    <span className="grid size-7 place-items-center rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
                       <Icon className="size-3.5" />
                     </span>
                     <span className="flex-1 font-medium">{label}</span>
@@ -270,7 +270,7 @@ function AiAssistantSheet({
               {thinking && (
                 <div className="flex gap-1 px-1 py-2" aria-label="Yanıt hazırlanıyor">
                   {[0, 150, 300].map((d) => (
-                    <span key={d} className="size-1.5 animate-bounce rounded-full bg-violet-500/60" style={{ animationDelay: `${d}ms` }} />
+                    <span key={d} className="size-1.5 animate-bounce rounded-full bg-emerald-500/60" style={{ animationDelay: `${d}ms` }} />
                   ))}
                 </div>
               )}
@@ -359,7 +359,7 @@ function AssistantBubble({
         <ul className="space-y-1 border-t border-foreground/10 pt-2 text-[13px] text-muted-foreground">
           {steps.map((s) => (
             <li key={s} className="flex gap-2">
-              <span className="mt-2 size-1 shrink-0 rounded-full bg-violet-500" aria-hidden />
+              <span className="mt-2 size-1 shrink-0 rounded-full bg-emerald-500" aria-hidden />
               <span>{s}</span>
             </li>
           ))}
