@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   // Fiş/fatura görseli yüklemeleri (en fazla 5 MB) + multipart ek yükü.
   experimental: {
     serverActions: { bodySizeLimit: "6mb" },
+    // forbidden() → app/forbidden.tsx (Üstün Göz yetki sınırı)
+    authInterrupts: true,
   },
   cacheComponents: true,
   partialPrefetching: true,

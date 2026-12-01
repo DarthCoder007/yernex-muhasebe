@@ -9,7 +9,7 @@ import { BrandLogo } from "@/components/brand";
 import { NavLinks } from "./nav-links";
 
 /** lg altındaki ekranlarda yan menünün yerini alan çekmece; bağlantıya tıklanınca kapanır. */
-export function MobileNav() {
+export function MobileNav({ isSuperAdmin = false }: { isSuperAdmin?: boolean }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   const closeOnLink = (e: React.MouseEvent) => {
@@ -29,6 +29,7 @@ export function MobileNav() {
           <NavLinks group="main" pathname={pathname} />
           <div className="my-3 border-t" />
           <NavLinks group="footer" pathname={pathname} />
+          {isSuperAdmin && <NavLinks group="admin" pathname={pathname} />}
         </nav>
       </SheetContent>
     </Sheet>

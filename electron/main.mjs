@@ -281,7 +281,7 @@ async function boot() {
 
   if (app.isPackaged && !devUrl) Menu.setApplicationMenu(null);
   // Web sayfasının kamera/mikrofon/konum vb. izin istekleri reddedilir.
-  session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === "clipboard-sanitized-write"));
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === "clipboard-sanitized-write" || permission === "notifications"));
 
   const window = createWindow();
   let target;

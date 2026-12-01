@@ -1,14 +1,14 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeftRightIcon, FilePlus2Icon, ReceiptIcon, SparklesIcon } from "lucide-react";
 import { useAiAssistant } from "@/components/ai/ai-assistant";
 import { queuePrefill } from "@/lib/ai/prefill-store";
 import { cn } from "@/lib/utils";
+import { MotionLink, TAP, motion } from "@/components/motion/motion";
 
 const item =
-  "group inline-flex h-11 items-center gap-2 rounded-xl px-3 text-sm font-medium text-foreground/80 transition-all duration-200 hover:bg-foreground/[0.06] hover:text-foreground active:scale-[0.97] focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none sm:h-10";
+  "group inline-flex h-11 items-center gap-2 rounded-xl px-3 text-sm font-medium text-foreground/80 transition-colors duration-200 hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none sm:h-10";
 
 /**
  * Floating Quick-Action Dock — alt ortada cam efektli hızlı aksiyon çubuğu.
@@ -39,25 +39,25 @@ export function QuickDock() {
       >
         {canWrite && (
           <>
-            <Link href="/satislar/yeni" className={item} title="Yeni satış faturası">
+            <MotionLink whileTap={TAP} href="/satislar/yeni" className={item} title="Yeni satış faturası">
               <FilePlus2Icon className="size-4 text-sky-600 transition-transform group-hover:-translate-y-px dark:text-sky-400" />
               <span className="hidden sm:inline">Yeni Fatura</span>
               <span className="sr-only sm:hidden">Yeni Fatura</span>
-            </Link>
-            <button type="button" onClick={openExpense} className={item} title="Gider / fiş ekle">
+            </MotionLink>
+            <motion.button whileTap={TAP} type="button" onClick={openExpense} className={item} title="Gider / fiş ekle">
               <ReceiptIcon className="size-4 text-orange-600 transition-transform group-hover:-translate-y-px dark:text-orange-400" />
               <span className="hidden sm:inline">Gider Ekle</span>
               <span className="sr-only sm:hidden">Gider Ekle</span>
-            </button>
-            <button type="button" onClick={openTransfer} className={item} title="Hesaplar arası virman">
+            </motion.button>
+            <motion.button whileTap={TAP} type="button" onClick={openTransfer} className={item} title="Hesaplar arası virman">
               <ArrowLeftRightIcon className="size-4 text-emerald-600 transition-transform group-hover:-translate-y-px dark:text-emerald-400" />
               <span className="hidden sm:inline">Virman</span>
               <span className="sr-only sm:hidden">Virman</span>
-            </button>
+            </motion.button>
             <span aria-hidden className="mx-1 h-6 w-px bg-foreground/10" />
           </>
         )}
-        <button
+        <motion.button whileTap={TAP}
           type="button"
           onClick={toggle}
           aria-keyshortcuts="Control+K"
@@ -69,7 +69,7 @@ export function QuickDock() {
           <SparklesIcon className="size-4" />
           <span>YERNEX AI</span>
           <kbd className="hidden rounded border border-white/25 bg-white/10 px-1.5 font-sans text-[10px] md:inline">Ctrl K</kbd>
-        </button>
+        </motion.button>
       </nav>
     </div>
   );

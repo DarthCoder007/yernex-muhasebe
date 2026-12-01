@@ -55,7 +55,7 @@ try {
   let r = await api("POST", "/api/v1/auth/register", { name: "E2E Test", email, password: "Test12345", passwordConfirm: "Test12345" });
   check("kayıt 201", r.status === 201, JSON.stringify(r.json));
   token = r.json.data.token; userId = r.json.data.user.id;
-  r = await api("POST", "/api/v1/companies", { name: "E2E Test Ltd. Şti.", type: "LTD", taxNumber: makeVkn(), taxOffice: "Kadıköy" });
+  r = await api("POST", "/api/v1/companies", { name: "E2E Test Ltd. Şti.", type: "LTD", taxNumber: makeVkn(), taxOffice: "Kadıköy", mersisNo: "0" + String(Date.now()).padStart(15, "0").slice(-15), tradeRegistryNo: "E2E-1" });
   check("şirket 201", r.status === 201, JSON.stringify(r.json));
   companyId = r.json.data.id;
 

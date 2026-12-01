@@ -16,6 +16,8 @@ import type { ReportSummary } from "@/lib/report-calc";
 import { cn } from "@/lib/utils";
 import { todayIstanbul } from "@/lib/validations/common";
 import { getAccountantReport, type AccountantReport } from "@/services/report.service";
+import { getCompanyInsights } from "@/services/company-insights.service";
+import { CompanyInsightsCard } from "@/components/tax/company-insights-card";
 
 export const metadata: Metadata = { title: "Mali Müşavir Raporları" };
 
@@ -37,6 +39,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/raporlar
     report = await getAccountantReport(actor, {});
   }
   const { period, summary: s } = report;
+  const insights = await getCompanyInsights(actor);
 
   return (
     <>
@@ -50,6 +53,9 @@ export default async function ReportsPage({ searchParams }: PageProps<"/raporlar
         <PeriodPicker key={`${period.from}_${period.to}`} from={period.from} to={period.to} today={today} />
         {periodError && <FormAlert message={`${periodError} — içinde bulunulan ay gösteriliyor.`} />}
 
+        <div className="print:hidden">
+          <CompanyInsightsCard insights={insights} compact />
+        </div>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <Mini label="Satış matrahı" value={tl(s.sales.netTry)} hint={`${s.sales.count} fatura`} />
           <Mini label="Alış & gider matrahı" value={tl(s.purchases.netTry)} hint={`${s.purchases.invoiceCount} fatura · ${s.purchases.expenseCount} gider`} />

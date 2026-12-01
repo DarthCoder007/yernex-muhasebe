@@ -10,14 +10,21 @@ import { FormAlert } from "@/components/forms/form-alert";
 import { loginAction } from "../actions";
 
 export function LoginForm() {
-  const next = useSearchParams().get("next");
+  const params = useSearchParams();
+  const next = params.get("next");
+  const ended = params.has("oturum");
   const [state, action, pending] = useActionState(loginAction, {});
   const fe = state.fieldErrors;
 
   return (
     <form action={action} className="grid gap-4" noValidate>
       {next && <input type="hidden" name="next" value={next} />}
-      <FormAlert message={state.error} />
+      <FormAlert
+        message={
+          state.error ??
+          (ended ? "Oturumunuz sonlandırıldı (hesap durumu veya şifre değişti). Lütfen tekrar giriş yapın." : undefined)
+        }
+      />
       <Field label="E-posta" htmlFor="email" error={fe?.email?.[0]}>
         <Input
           id="email"

@@ -1,9 +1,21 @@
 import { prisma } from "@/lib/prisma";
 import { ServiceError } from "@/lib/errors";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
-import { loginSchema, registerSchema } from "@/lib/validations/auth";
+import { changePasswordSchema, loginSchema, registerSchema } from "@/lib/validations/auth";
 import type { SessionPayload } from "@/lib/auth/jwt";
 import { z } from "zod";
+
+/**
+ * .env → SUPER_ADMIN_EMAIL (virgülle birden fazla olabilir). Eşleşen kullanıcı kayıt/girişte
+ * otomatik süper admin olur. Yalnızca yetki VERİR; geri almak Üstün Göz panelinden yapılır.
+ */
+export function isConfiguredSuperAdmin(email: string) {
+  const list = (process.env.SUPER_ADMIN_EMAIL ?? "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  return list.includes(email.trim().toLowerCase());
+}
 
 function validationError(err: z.ZodError): ServiceError {
   const { fieldErrors } = z.flattenError(err);
@@ -24,7 +36,7 @@ export async function registerUser(input: unknown): Promise<SessionPayload> {
   }
 
   const user = await prisma.user.create({
-    data: { name, email, passwordHash: await hashPassword(password) },
+    data: { name, email, passwordHash: await hashPassword(password), isSuperAdmin: isConfiguredSuperAdmin(email) },
     select: { id: true, email: true, name: true },
   });
   return { sub: user.id, email: user.email, name: user.name };
@@ -43,5 +55,31 @@ export async function authenticateUser(input: unknown): Promise<SessionPayload> 
   if (!user || !ok) {
     throw new ServiceError("UNAUTHORIZED", "E-posta veya şifre hatalı.");
   }
+  // Askı durumu yalnızca doğru şifreden sonra açıklanır (hesap varlığı sızdırılmaz).
+  if (!user.isActive) {
+    throw new ServiceError("FORBIDDEN", "Hesabınız askıya alınmış. Lütfen sistem yöneticisiyle iletişime geçin.");
+  }
+  if (!user.isSuperAdmin && isConfiguredSuperAdmin(user.email)) {
+    await prisma.user.update({ where: { id: user.id }, data: { isSuperAdmin: true } });
+  }
+  return { sub: user.id, email: user.email, name: user.name };
+}
+
+/**
+ * Şifre değişimi (geçici şifre sonrası zorunlu akış dahil). passwordChangedAt güncellenir →
+ * diğer cihazlardaki eski oturumlar geçersizleşir; çağıran yeni oturum başlatır.
+ */
+export async function changePassword(userId: string, input: unknown): Promise<SessionPayload> {
+  const parsed = changePasswordSchema.safeParse(input);
+  if (!parsed.success) throw validationError(parsed.error);
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user || !user.isActive) throw new ServiceError("UNAUTHORIZED", "Oturum açmanız gerekiyor.");
+  if (!(await verifyPassword(parsed.data.currentPassword, user.passwordHash))) {
+    throw new ServiceError("VALIDATION", "Mevcut şifre hatalı.", { currentPassword: ["Mevcut şifre hatalı"] });
+  }
+  await prisma.user.update({
+    where: { id: userId },
+    data: { passwordHash: await hashPassword(parsed.data.password), mustChangePassword: false, passwordChangedAt: new Date() },
+  });
   return { sub: user.id, email: user.email, name: user.name };
 }

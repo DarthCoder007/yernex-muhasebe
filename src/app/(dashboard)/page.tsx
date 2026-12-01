@@ -11,13 +11,19 @@ import { Decimal, formatMoney, type CurrencyCode } from "@/lib/money";
 import { formatDateTr } from "@/lib/labels";
 import { monthLabel } from "@/lib/report-calc";
 import { cn } from "@/lib/utils";
+import { StaggerGroup, StaggerItem } from "@/components/motion/motion";
 import { getDashboard } from "@/services/report.service";
+import { getCompanyInsights } from "@/services/company-insights.service";
+import { getTaxCalendar } from "@/services/tax-calendar.service";
+import { CompanyInsightsCard } from "@/components/tax/company-insights-card";
+import { DaysLeftBadge } from "@/components/tax/tax-calendar-list";
 
 export const metadata: Metadata = { title: "Genel Bakış" };
 
 export default async function OverviewPage() {
   const [{ user, activeCompany }, actor] = await Promise.all([getDashboardContext(), getActor()]);
-  const d = await getDashboard(actor);
+  const [d, insights, cal] = await Promise.all([getDashboard(actor), getCompanyInsights(actor), getTaxCalendar(actor, { days: 30, pastDays: 30 })]);
+  const upcomingTax = cal.items.filter((i) => i.status !== "DONE").slice(0, 5);
   const netCash = new Decimal(d.cash.netCashTry);
   const burnMonths = `${monthLabel(d.burn.months[0])} – ${monthLabel(d.burn.months[d.burn.months.length - 1])}`;
 
@@ -26,7 +32,7 @@ export default async function OverviewPage() {
       <PageHeader title={`Merhaba, ${user.name.split(" ")[0]}`} description={`${activeCompany.name} için finansal özet`} />
 
       <div className="space-y-6">
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StaggerGroup className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Kpi
             index={0}
             icon={LandmarkIcon}
@@ -77,7 +83,7 @@ export default async function OverviewPage() {
             lines={[d.overdue.count > 0 ? `${d.overdue.count} fatura tahsil edilmeyi bekliyor` : "Gecikmiş alacak yok"]}
             href="/satislar?durum=gecikmis"
           />
-        </div>
+        </StaggerGroup>
 
         <div className="grid gap-6 xl:grid-cols-[1fr_24rem]">
           <Card>
@@ -155,6 +161,36 @@ export default async function OverviewPage() {
             </CardContent>
           </Card>
         </div>
+
+        <div className="grid gap-6 xl:grid-cols-[1fr_24rem]">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <CardTitle className="text-base">Yaklaşan Vergi Yükümlülükleri</CardTitle>
+              <Link href="/vergi-takvimi" className="text-xs text-muted-foreground hover:text-foreground">
+                Vergi takvimi
+              </Link>
+            </CardHeader>
+            <CardContent>
+              {upcomingTax.length === 0 ? (
+                <p className="rounded-lg border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">Önümüzdeki 30 günde bekleyen yükümlülük yok.</p>
+              ) : (
+                <StaggerGroup as="ul" className="divide-y">
+                  {upcomingTax.map((t) => (
+                    <StaggerItem as="li" key={t.key} className="flex items-center gap-3 py-2.5">
+                      <span className="w-20 shrink-0 text-sm font-medium tabular-nums">{formatDateTr(t.dueDate)}</span>
+                      <span className="min-w-0 flex-1 truncate text-sm">
+                        {t.title} <span className="text-xs text-muted-foreground">{t.periodLabel}</span>
+                      </span>
+                      {t.amount && <span className="text-sm tabular-nums">{formatMoney(t.amount.value)}</span>}
+                      <DaysLeftBadge item={t} />
+                    </StaggerItem>
+                  ))}
+                </StaggerGroup>
+              )}
+            </CardContent>
+          </Card>
+          <CompanyInsightsCard insights={insights} compact />
+        </div>
       </div>
     </>
   );
@@ -181,9 +217,7 @@ function Kpi({
 }) {
   const body = (
     <Card
-      className={cn("yx-edge yx-stagger h-full", href && "yx-lift")}
-      style={{ "--i": index } as React.CSSProperties}
-    >
+      className={cn("yx-edge h-full", href && "yx-lift")} data-index={index}>
       <CardHeader className="flex flex-row items-center justify-between">
         <CardTitle className="text-[11px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">{label}</CardTitle>
         <span className="grid size-8 place-items-center rounded-lg bg-primary/10 text-primary ring-1 ring-primary/15">
@@ -211,11 +245,15 @@ function Kpi({
       </CardContent>
     </Card>
   );
-  return href ? (
-    <Link href={href} className="block rounded-xl focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
-      {body}
-    </Link>
-  ) : (
-    body
+  return (
+    <StaggerItem className="h-full">
+      {href ? (
+        <Link href={href} className="block h-full rounded-xl focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
+          {body}
+        </Link>
+      ) : (
+        body
+      )}
+    </StaggerItem>
   );
 }

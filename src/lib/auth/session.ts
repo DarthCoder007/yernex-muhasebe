@@ -25,20 +25,65 @@ export const getSession = cache(async (): Promise<SessionPayload | null> => {
   return verifySessionToken((await cookies()).get(SESSION_COOKIE)?.value);
 });
 
-/** Oturum + kullanıcının veritabanında hâlâ var olduğunu doğrular. */
-export const getCurrentUser = cache(async () => {
+export type CurrentUser = {
+  id: string;
+  email: string;
+  name: string;
+  isSuperAdmin: boolean;
+  mustChangePassword: boolean;
+};
+
+const LAST_SEEN_THROTTLE_MS = 5 * 60_000;
+
+/**
+ * Oturumu doğrular ve kullanıcının güncel durumunu kontrol eder:
+ *  - kullanıcı silinmiş veya askıya alınmışsa (isActive=false) → null
+ *  - token, son şifre değişiminden (passwordChangedAt) önce imzalanmışsa → null
+ * Ayrıca "son etkinlik" zamanını en fazla 5 dakikada bir günceller (Üstün Göz: aktif oturumlar).
+ */
+export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const session = await getSession();
   if (!session) return null;
-  return prisma.user.findUnique({
+  const user = await prisma.user.findUnique({
     where: { id: session.sub },
-    select: { id: true, email: true, name: true },
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      isActive: true,
+      isSuperAdmin: true,
+      mustChangePassword: true,
+      passwordChangedAt: true,
+      lastSeenAt: true,
+    },
   });
+  if (!user || !user.isActive) return null;
+  if (user.passwordChangedAt && (session.iat ?? 0) < Math.floor(user.passwordChangedAt.getTime() / 1000)) return null;
+
+  const now = Date.now();
+  if (!user.lastSeenAt || now - user.lastSeenAt.getTime() > LAST_SEEN_THROTTLE_MS) {
+    // Yanıtı bekletmez; hata olursa yalnızca loglanır.
+    prisma.user
+      .update({ where: { id: user.id }, data: { lastSeenAt: new Date(now) } })
+      .catch((e) => console.warn("[auth] lastSeenAt güncellenemedi", e?.message));
+  }
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    isSuperAdmin: user.isSuperAdmin,
+    mustChangePassword: user.mustChangePassword,
+  };
 });
 
-/** Sayfalar ve server action'lar için: oturum yoksa giriş sayfasına yönlendirir. */
+/**
+ * Sayfalar ve server action'lar için: oturum yoksa giriş sayfasına yönlendirir.
+ * Token geçerli ama kullanıcı askıda/silinmiş/şifresi değişmişse "?oturum=sonlandi" ile
+ * gider; proxy bu durumda çerezi siler (aksi halde /giris ↔ / döngüsü oluşurdu).
+ */
 export async function requireUser() {
   const user = await getCurrentUser();
-  if (!user) redirect("/giris");
+  if (!user) redirect((await getSession()) ? "/giris?oturum=sonlandi" : "/giris");
   return user;
 }
 

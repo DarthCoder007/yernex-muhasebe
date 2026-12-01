@@ -62,7 +62,7 @@ try {
   console.log(`Hazırlık (bugün ${today})`);
   let r = await api("POST", "/api/v1/auth/register", { name: "E2E Adım6", email, password: "Test12345", passwordConfirm: "Test12345" });
   token = r.json.data.token; userIds.push(r.json.data.user.id);
-  r = await api("POST", "/api/v1/companies", { name: "E2E YERNEX A.Ş.", type: "AS", taxNumber: makeVkn(), taxOffice: "Kadıköy" });
+  r = await api("POST", "/api/v1/companies", { name: "E2E YERNEX A.Ş.", type: "AS", taxNumber: makeVkn(), taxOffice: "Kadıköy", mersisNo: "0" + String(Date.now()).padStart(15, "0").slice(-15), tradeRegistryNo: "E2E-1" });
   companyId = r.json.data.id;
   check("şirket 201", r.status === 201, j(r.json));
 
@@ -74,7 +74,7 @@ try {
   const cats = (await api("GET", "/api/v1/expense-categories")).json.data;
   const catYemek = cats.find((c) => c.name === "Yemek & İkram");
   const catCeza = cats.find((c) => c.isKkegDefault);
-  check("cari, hesap ve 14 kategori hazır", !!(acme?.id && bulut?.id && garanti?.id && kasa?.id) && cats.length === 14);
+  check("cari, hesap ve 15 kategori (A.Ş.: + Huzur Hakkı) hazır", !!(acme?.id && bulut?.id && garanti?.id && kasa?.id) && cats.length === 15);
 
   const line = (o = {}) => ({ name: "Yazılım hizmeti", quantity: "1", unitPrice: "1000", vatRate: 20, ...o });
   const approve = (id) => api("PATCH", `/api/v1/invoices/${id}`, { status: "ONAYLANDI" });

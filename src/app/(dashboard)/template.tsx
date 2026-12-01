@@ -1,4 +1,6 @@
-/** Her gezinmede yeniden bağlanır → sayfa geçiş animasyonu (yx-page, 160 ms). */
+import { PageTransition } from "@/components/motion/motion";
+
+/** Her gezinmede yeniden bağlanır → framer-motion sayfa geçişi (fade + hafif kayma). */
 export default function DashboardTemplate({ children }: { children: React.ReactNode }) {
-  return <div className="yx-page">{children}</div>;
+  return <PageTransition>{children}</PageTransition>;
 }

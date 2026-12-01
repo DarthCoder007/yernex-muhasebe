@@ -1,5 +1,7 @@
 import {
+  CalendarClockIcon,
   ClipboardListIcon,
+  EyeIcon,
   FileTextIcon,
   LandmarkIcon,
   LayoutDashboardIcon,
@@ -18,6 +20,10 @@ export const NAV_MAIN: NavItem[] = [
   { href: "/cariler", label: "Cari Hesaplar", icon: UsersIcon },
   { href: "/kasa-banka", label: "Kasa & Banka", icon: LandmarkIcon },
   { href: "/raporlar", label: "Mali Müşavir Raporları", icon: ClipboardListIcon },
+  { href: "/vergi-takvimi", label: "Vergi Takvimi", icon: CalendarClockIcon },
 ];
 
 export const NAV_FOOTER: NavItem[] = [{ href: "/ayarlar", label: "Ayarlar", icon: SettingsIcon }];
+
+/** Yalnızca süper adminlere gösterilir (sunucu tarafında ayrıca 403 ile korunur). */
+export const NAV_ADMIN: NavItem[] = [{ href: "/admin", label: "Sistem Yönetimi (Üstün Göz)", icon: EyeIcon }];

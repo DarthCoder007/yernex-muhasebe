@@ -19,9 +19,15 @@ datasource db {
 // -----------------------------------------------------------------------------
 
 enum CompanyType {
-  SAHIS // Şahıs işletmesi
-  LTD // Limited Şirket
-  AS // Anonim Şirket
+  SAHIS // Şahıs işletmesi (bireysel) — 11 haneli TCKN
+  LIMITED // Limited Şirket (Ltd. Şti.) — VKN + MERSİS + Ticaret Sicil
+  ANONIM // Anonim Şirket (A.Ş.) — VKN + MERSİS + Ticaret Sicil
+  ORTAKLIK // Adi Ortaklık / Kolektif / Komandit — ortaklık VKN'si + ortak payları
+}
+
+enum PartnerKind {
+  ORTAK // Ortak / hissedar (pay oranıyla)
+  YONETIM_KURULU // A.Ş. yönetim kurulu üyesi (paysız olabilir)
 }
 
 enum MemberRole {
@@ -93,14 +99,22 @@ enum TransactionType {
 // -----------------------------------------------------------------------------
 
 model User {
-  id           String          @id @default(cuid())
-  email        String          @unique
-  name         String
-  passwordHash String
-  phone        String?
-  createdAt    DateTime        @default(now())
-  updatedAt    DateTime        @updatedAt
-  memberships  CompanyMember[]
+  id                 String          @id @default(cuid())
+  email              String          @unique
+  name               String
+  passwordHash       String
+  phone              String?
+  // Platform yönetimi (Üstün Göz)
+  isSuperAdmin       Boolean         @default(false)
+  isActive           Boolean         @default(true) // false → askıya alınmış; oturumları geçersiz
+  mustChangePassword Boolean         @default(false) // geçici şifre üretildiyse ilk girişte değiştirilir
+  passwordChangedAt  DateTime? // bu andan önce imzalanan oturum token'ları geçersiz
+  lastSeenAt         DateTime? // son etkinlik (en fazla 5 dk'da bir güncellenir)
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  memberships        CompanyMember[]
+
+  @@index([lastSeenAt])
 }
 
 model Company {
@@ -120,6 +134,7 @@ model Company {
   city            String?
   postalCode      String?     @db.VarChar(5)
   baseCurrency    Currency    @default(TRY)
+  capital         Decimal?    @db.Decimal(15, 2) // Ltd./A.Ş. esas sermaye
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
 
@@ -130,6 +145,52 @@ model Company {
   expenses          Expense[]
   expenseCategories ExpenseCategory[]
   transactions      Transaction[]
+  partners          CompanyPartner[]
+  taxObligations    TaxObligationStatus[]
+}
+
+/// Ortaklar (Ltd./A.Ş./Ortaklık) ve A.Ş. yönetim kurulu üyeleri.
+model CompanyPartner {
+  id           String      @id @default(cuid())
+  companyId    String
+  kind         PartnerKind @default(ORTAK)
+  name         String
+  taxIdType    TaxIdType? // gerçek kişi → TCKN, tüzel kişi ortak → VKN
+  taxNumber    String?     @db.VarChar(11)
+  sharePercent Decimal?    @db.Decimal(5, 2) // kâr/hisse payı; ORTAK'larda toplam %100
+  title        String? // "Yönetim Kurulu Başkanı", "Müdür" vb.
+  sortOrder    Int         @default(0)
+  createdAt    DateTime    @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, kind])
+}
+
+/// Vergi takvimi kalemlerinin "Ödendi / Tamamlandı" işaretleri. Kayıt varsa kalem tamamlanmıştır.
+model TaxObligationStatus {
+  id            String   @id @default(cuid())
+  companyId     String
+  key           String // "KDV:2026-11", "MUHTASAR:2026-11", "GECICI:2026-Q3", "YILLIK_KV:2026" …
+  dueDate       DateTime @db.Date
+  completedAt   DateTime @default(now())
+  completedById String?
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, key])
+}
+
+/// Süper admin işlemlerinin denetim kaydı (askıya alma, geçici şifre, yetki, denetim görünümü).
+model AdminAuditLog {
+  id              String   @id @default(cuid())
+  actorId         String
+  action          String // USER_SUSPEND, USER_ACTIVATE, PASSWORD_RESET, SUPERADMIN_GRANT, SUPERADMIN_REVOKE, COMPANY_AUDIT_VIEW
+  targetUserId    String?
+  targetCompanyId String?
+  createdAt       DateTime @default(now())
+
+  @@index([createdAt])
 }
 
 model CompanyMember {

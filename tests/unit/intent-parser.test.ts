@@ -11,7 +11,7 @@ import {
   parseTrNumber,
   type ParseContext,
 } from "@/lib/ai/intent-parser";
-import { sanitizeLlmIntent, parseWithLlm } from "@/services/ai-llm";
+import { sanitizeLlmIntent, parseWithLlm, supportsServerFallback } from "@/services/ai-llm";
 import { emptyIntent } from "@/lib/ai/types";
 
 const CATEGORY_NAMES = [
@@ -220,8 +220,21 @@ describe("LLM modu (sahte istemci)", () => {
     };
     const p = await parseWithLlm("kahve 250 TL", ctx, "2026-12-01", fake as never);
     expect(p).toMatchObject({ intent: "ADD_EXPENSE", amount: "250.00", vatRate: 10 });
-    expect(captured).toMatchObject({ model: "claude-opus-5-5", fallbacks: "default" });
+    expect(captured).toMatchObject({ model: "claude-sonnet-5-5" });
+    expect(captured).not.toHaveProperty("fallbacks");
     expect(JSON.stringify(captured!.messages)).toContain("Yemek & İkram");
+  });
+  it("canlı şirket özeti ikinci sistem bloğu; fallback yalnızca destekleyen modelde", async () => {
+    let captured: Record<string, unknown> | undefined;
+    const fake = { beta: { messages: { parse: async (params: Record<string, unknown>) => { captured = params; return { stop_reason: "end_turn", parsed_output: emptyIntent("UNKNOWN") }; } } } };
+    await parseWithLlm("x", ctx, "2026-12-01", fake as never, { companyContext: "Şirket türü: Şahıs Şirketi", model: "claude-opus-5-5" });
+    const system = captured!.system as { text: string; cache_control?: unknown }[];
+    expect(system).toHaveLength(2);
+    expect(system[0].cache_control).toEqual({ type: "ephemeral" });
+    expect(system[1].text).toContain("Şahıs Şirketi");
+    expect(captured).toMatchObject({ model: "claude-opus-5-5", fallbacks: "default" });
+    expect(supportsServerFallback("claude-sonnet-5-5")).toBe(false);
+    expect(supportsServerFallback("claude-fable-5-2")).toBe(true);
   });
   it("ret veya hata durumunda null (kural moduna düşülür)", async () => {
     const refusal = { beta: { messages: { parse: async () => ({ stop_reason: "refusal", parsed_output: null }) } } };

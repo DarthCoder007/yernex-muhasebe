@@ -11,7 +11,16 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { parsedIntentSchema, type ParsedIntent } from "@/lib/ai/types";
 import type { ParseContext } from "@/lib/ai/intent-parser";
 
-export const AI_MODEL = process.env.AI_MODEL || "claude-opus-5-5";
+/**
+ * Varsayılan model Claude Sonnet 5.5 (AI_MODEL ile değiştirilebilir).
+ * Not: claude-sonnet-4-20250514 15.06.2026'da emekliye ayrıldı; o kimlik artık hata döndürür.
+ */
+export const AI_MODEL = process.env.AI_MODEL?.trim() || "claude-sonnet-5-5";
+
+/** Sunucu taraflı yedek model (server-side fallback) yalnızca bu ailelerde destekleniyor. */
+export function supportsServerFallback(model: string) {
+  return /^claude-(opus-5|fable-5|mythos-5)/.test(model);
+}
 
 export function llmEnabled() {
   return !!process.env.ANTHROPIC_API_KEY?.trim();
@@ -44,6 +53,23 @@ function defaultClient() {
   return cached;
 }
 
+/** Canlı şirket özeti (ai-assistant.service'te üretilir) — ikinci sistem bloğu olarak eklenir. */
+function buildSystem(companyContext?: string) {
+  const blocks: { type: "text"; text: string; cache_control?: { type: "ephemeral" } }[] = [
+    { type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } },
+  ];
+  if (companyContext?.trim()) {
+    blocks.push({
+      type: "text",
+      text: `Şirketin canlı finansal özeti (uygulama tarafından hesaplandı; TAX_QA yanıtlarında şirkete özel bağlam için kullanabilirsin, yeni rakam uydurma):
+<canli_ozet>
+${companyContext}
+</canli_ozet>`,
+    });
+  }
+  return blocks;
+}
+
 function buildUserContent(message: string, ctx: ParseContext, today: string) {
   const context = {
     bugun: today,
@@ -72,16 +98,17 @@ export async function parseWithLlm(
   ctx: ParseContext,
   today: string,
   client: LlmClient = defaultClient(),
+  options: { companyContext?: string; model?: string } = {},
 ): Promise<ParsedIntent | null> {
+  const model = options.model ?? AI_MODEL;
   try {
     const res = await client.beta.messages.parse({
-      model: AI_MODEL,
+      model,
       max_tokens: 4096,
-      // Güvenlik sınıflandırıcısı reddederse istek sunucu tarafında yedek modelle tekrarlanır.
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
+      // Güvenlik sınıflandırıcısı reddederse istek sunucu tarafında yedek modelle tekrarlanır (destekleyen modellerde).
+      ...(supportsServerFallback(model) ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
       output_config: { effort: "low", format: betaZodOutputFormat(parsedIntentSchema) },
-      system: SYSTEM_PROMPT,
+      system: buildSystem(options.companyContext),
       messages: [{ role: "user", content: buildUserContent(message, ctx, today) }],
     });
     if (res.stop_reason === "refusal" || !res.parsed_output) return null;

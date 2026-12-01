@@ -56,7 +56,7 @@ try {
   console.log("Hazırlık");
   let r = await api("POST", "/api/v1/auth/register", { name: "E2E Adım4", email, password: "Test12345", passwordConfirm: "Test12345" });
   token = r.json.data.token; userIds.push(r.json.data.user.id);
-  r = await api("POST", "/api/v1/companies", { name: "E2E Fatura A.Ş.", type: "AS", taxNumber: makeVkn(), taxOffice: "Kadıköy" });
+  r = await api("POST", "/api/v1/companies", { name: "E2E Fatura A.Ş.", type: "AS", taxNumber: makeVkn(), taxOffice: "Kadıköy", mersisNo: "0" + String(Date.now()).padStart(15, "0").slice(-15), tradeRegistryNo: "E2E-1" });
   check("şirket 201", r.status === 201, j(r.json));
   companyId = r.json.data.id;
   r = await api("POST", "/api/v1/contacts", { type: "MUSTERI", name: "E-Fatura Müşteri A.Ş.", taxNumber: makeVkn(), taxOffice: "Kozyatağı", isEInvoiceUser: true });
@@ -217,7 +217,7 @@ try {
   console.log("Giderler");
   r = await api("GET", "/api/v1/expense-categories");
   const cats = r.json.data;
-  check("14 varsayılan kategori", cats.length === 14, String(cats.length));
+  check("14 varsayılan + 1 türe özel (Huzur Hakkı) kategori", cats.length === 15 && cats.some((c) => c.name === "Huzur Hakkı"), String(cats.length));
   const penalty = cats.find((c) => c.isKkegDefault);
   const office = cats.find((c) => !c.isKkegDefault && c.name !== "Banka Masrafları");
   r = await api("POST", "/api/v1/expenses", { categoryId: penalty.id, description: "Trafik cezası", netAmount: "500", vatRate: 0, stopajRate: "0" });

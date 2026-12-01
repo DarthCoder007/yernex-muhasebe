@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { BrandLogo } from "@/components/brand";
+import { getCurrentUser } from "@/lib/auth/session";
 import { ActiveNavLinks, NavLinks } from "./nav-links";
 
 /**
@@ -27,7 +28,17 @@ export function AppSidebar() {
         <Suspense fallback={<NavLinks group="footer" pathname={null} />}>
           <ActiveNavLinks group="footer" />
         </Suspense>
+        <Suspense fallback={null}>
+          <AdminNavSlot />
+        </Suspense>
       </div>
     </aside>
   );
+}
+
+/** Oturum okuyan dinamik parça: yalnızca süper adminde "Üstün Göz" bağlantısı. */
+async function AdminNavSlot() {
+  const user = await getCurrentUser();
+  if (!user?.isSuperAdmin) return null;
+  return <ActiveNavLinks group="admin" />;
 }

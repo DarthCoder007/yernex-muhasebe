@@ -405,6 +405,32 @@ export async function getVatSummary(actor: Actor): Promise<VatPosition & { month
   return { ...vat, month };
 }
 
+/**
+ * Belirli bir ayın KDV pozisyonu — dashboard KPI'ıyla birebir aynı hesap (vergi takvimi 28'i kalemi).
+ */
+export async function getVatPositionForMonth(actor: Actor, month: string): Promise<VatPosition & { month: string }> {
+  await authorize(actor, "read");
+  const vat = await getVatPositionForRange(actor.companyId, `${month}-01`, monthEnd(month));
+  return { ...vat, month };
+}
+
+/** Dönem kazancı (KDV hariç, TL): gelir − gider; vergi matrahı = kazanç + KKEG. */
+export async function getProfitForRange(actor: Actor, from: string, to: string) {
+  const report = await getAccountantReport(actor, { from, to });
+  const s = report.summary;
+  const profit = new Decimal(s.sales.netTry).minus(s.purchases.netTry);
+  return {
+    from,
+    to,
+    incomeTry: s.sales.netTry,
+    expenseTry: s.purchases.netTry,
+    profitTry: profit.toFixed(2),
+    kkegTry: s.kkeg.netTry,
+    taxBaseTry: profit.plus(s.kkeg.netTry).toFixed(2),
+    stopajTry: s.purchases.stopajTry,
+  };
+}
+
 export type OverdueReceivables = {
   count: number;
   amountTry: string;

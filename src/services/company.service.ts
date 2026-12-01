@@ -1,10 +1,11 @@
 import { Prisma, type MemberRole } from "@prisma/client";
-import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { ServiceError } from "@/lib/errors";
-import { createCompanySchema } from "@/lib/validations/company";
+import { TYPE_EXPENSE_CATEGORIES, type CompanyTypeValue } from "@/lib/company-types";
+import { createCompanySchema, updateCompanySchema, type PartnerData } from "@/lib/validations/company";
+import { parseOrThrow } from "./context";
 
-/** Yeni şirket açılırken oluşturulan varsayılan gider kategorileri. */
+/** Yeni şirket açılırken oluşturulan varsayılan gider kategorileri (tüm türler). */
 const DEFAULT_EXPENSE_CATEGORIES: { name: string; isKkegDefault?: boolean }[] = [
   { name: "Kira" },
   { name: "Personel / Maaş" },
@@ -22,10 +23,14 @@ const DEFAULT_EXPENSE_CATEGORIES: { name: string; isKkegDefault?: boolean }[] = 
   { name: "Diğer" },
 ];
 
+export function defaultCategoriesFor(type: CompanyTypeValue) {
+  return [...DEFAULT_EXPENSE_CATEGORIES, ...TYPE_EXPENSE_CATEGORIES[type].map((name) => ({ name }))];
+}
+
 export type CompanySummary = {
   id: string;
   name: string;
-  type: "SAHIS" | "LTD" | "AS";
+  type: CompanyTypeValue;
   taxNumber: string;
   role: MemberRole;
 };
@@ -45,7 +50,7 @@ export async function listUserCompanies(userId: string): Promise<CompanySummary[
 export type CompanyProfile = {
   id: string;
   name: string;
-  type: "SAHIS" | "LTD" | "AS";
+  type: CompanyTypeValue;
   taxIdType: "VKN" | "TCKN";
   taxNumber: string;
   taxOffice: string;
@@ -57,6 +62,23 @@ export type CompanyProfile = {
   address: string | null;
   district: string | null;
   city: string | null;
+};
+
+export type PartnerDTO = {
+  id: string;
+  kind: "ORTAK" | "YONETIM_KURULU";
+  name: string;
+  taxIdType: "VKN" | "TCKN" | null;
+  taxNumber: string | null;
+  sharePercent: string | null;
+  title: string | null;
+};
+
+export type CompanyDetails = CompanyProfile & {
+  capital: string | null;
+  partners: PartnerDTO[];
+  /** Mevzuata göre eksik zorunlu alanlar (eski kayıtlar için Ayarlar'da uyarı). */
+  missing: string[];
 };
 
 /** Belge önizlemeleri için şirket kimlik bilgileri (üyelik kontrolü çağıran serviste). */
@@ -80,6 +102,43 @@ export async function getCompanyProfile(companyId: string): Promise<CompanyProfi
   };
 }
 
+const toPartnerDTO = (p: {
+  id: string;
+  kind: "ORTAK" | "YONETIM_KURULU";
+  name: string;
+  taxIdType: "VKN" | "TCKN" | null;
+  taxNumber: string | null;
+  sharePercent: Prisma.Decimal | null;
+  title: string | null;
+}): PartnerDTO => ({
+  id: p.id,
+  kind: p.kind,
+  name: p.name,
+  taxIdType: p.taxIdType,
+  taxNumber: p.taxNumber,
+  sharePercent: p.sharePercent ? p.sharePercent.toFixed(2) : null,
+  title: p.title,
+});
+
+/** Şirket profili + ortaklar/yönetim kurulu + sermaye (üyelik kontrolü çağıranda). */
+export async function getCompanyDetails(companyId: string): Promise<CompanyDetails> {
+  const [profile, extra] = await Promise.all([
+    getCompanyProfile(companyId),
+    prisma.company.findUniqueOrThrow({
+      where: { id: companyId },
+      select: { capital: true, partners: { orderBy: [{ kind: "asc" }, { sortOrder: "asc" }] } },
+    }),
+  ]);
+  const partners = extra.partners.map(toPartnerDTO);
+  const missing: string[] = [];
+  if (profile.type === "LIMITED" || profile.type === "ANONIM") {
+    if (!profile.mersisNo) missing.push("MERSİS No");
+    if (!profile.tradeRegistryNo) missing.push("Ticaret Sicil No");
+  }
+  if (profile.type === "ORTAKLIK" && partners.filter((p) => p.kind === "ORTAK").length < 2) missing.push("Ortaklar ve pay oranları");
+  return { ...profile, capital: extra.capital ? extra.capital.toFixed(2) : null, partners, missing };
+}
+
 /** Kullanıcının şirkete üyeliğini doğrular; değilse FORBIDDEN fırlatır. */
 export async function assertMembership(userId: string, companyId: string, roles?: MemberRole[]) {
   const member = await prisma.companyMember.findUnique({
@@ -92,18 +151,23 @@ export async function assertMembership(userId: string, companyId: string, roles?
   return member;
 }
 
+const partnerRows = (partners: PartnerData[]) =>
+  partners.map((p, i) => ({
+    kind: p.kind,
+    name: p.name,
+    taxIdType: p.taxIdType,
+    taxNumber: p.taxNumber,
+    sharePercent: p.sharePercent,
+    title: p.title,
+    sortOrder: i,
+  }));
+
 /**
- * Şirketi oluşturur, kullanıcıyı OWNER olarak ekler, varsayılan gider
- * kategorilerini ve "Merkez Kasa" hesabını açar — tek transaction içinde.
+ * Şirketi oluşturur, kullanıcıyı OWNER olarak ekler, türe özel varsayılan gider
+ * kategorilerini, ortakları ve "Merkez Kasa" hesabını açar — tek transaction içinde.
  */
 export async function createCompanyForUser(userId: string, input: unknown) {
-  const parsed = createCompanySchema.safeParse(input);
-  if (!parsed.success) {
-    const { fieldErrors } = z.flattenError(parsed.error);
-    throw new ServiceError("VALIDATION", "Lütfen formdaki hataları düzeltin.", fieldErrors as Record<string, string[]>);
-  }
-  const d = parsed.data;
-
+  const d = parseOrThrow(createCompanySchema, input);
   try {
     return await prisma.company.create({
       data: {
@@ -115,11 +179,13 @@ export async function createCompanyForUser(userId: string, input: unknown) {
         tradeRegistryNo: d.tradeRegistryNo,
         mersisNo: d.mersisNo,
         isEInvoiceUser: d.isEInvoiceUser,
+        capital: d.capital,
         members: { create: { userId, role: "OWNER" } },
-        expenseCategories: { create: DEFAULT_EXPENSE_CATEGORIES },
+        expenseCategories: { create: defaultCategoriesFor(d.type) },
         accounts: { create: { name: "Merkez Kasa", type: "KASA", currency: "TRY" } },
+        partners: { create: partnerRows(d.partners) },
       },
-      select: { id: true, name: true },
+      select: { id: true, name: true, type: true },
     });
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
@@ -131,4 +197,38 @@ export async function createCompanyForUser(userId: string, input: unknown) {
     }
     throw e;
   }
+}
+
+/**
+ * Ayarlar → şirket bilgilerini günceller (yalnızca OWNER/ADMIN). Tür ve VKN/TCKN sabittir;
+ * ortak listesi tamamen gönderilen listeyle değiştirilir.
+ */
+export async function updateCompany(actor: { userId: string; companyId: string }, input: unknown): Promise<CompanyDetails> {
+  await assertMembership(actor.userId, actor.companyId, ["OWNER", "ADMIN"]).catch(() => {
+    throw new ServiceError("FORBIDDEN", "Şirket bilgilerini yalnızca Sahip veya Yönetici değiştirebilir.");
+  });
+  const current = await prisma.company.findUniqueOrThrow({ where: { id: actor.companyId }, select: { type: true } });
+  const raw = typeof input === "object" && input !== null ? input : {};
+  const d = parseOrThrow(updateCompanySchema, { ...raw, type: current.type });
+  await prisma.$transaction([
+    prisma.company.update({
+      where: { id: actor.companyId },
+      data: {
+        name: d.name,
+        taxOffice: d.taxOffice,
+        tradeRegistryNo: d.tradeRegistryNo,
+        mersisNo: d.mersisNo,
+        isEInvoiceUser: d.isEInvoiceUser,
+        capital: d.capital,
+        address: d.address,
+        district: d.district,
+        city: d.city,
+        email: d.email,
+        phone: d.phone,
+      },
+    }),
+    prisma.companyPartner.deleteMany({ where: { companyId: actor.companyId } }),
+    prisma.companyPartner.createMany({ data: partnerRows(d.partners).map((p) => ({ ...p, companyId: actor.companyId })) }),
+  ]);
+  return getCompanyDetails(actor.companyId);
 }

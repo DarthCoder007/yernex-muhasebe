@@ -12,6 +12,8 @@ export type SessionPayload = {
   sub: string; // userId
   email: string;
   name: string;
+  /** İmzalanma zamanı (sn). Şifre değişiminden önceki token'ları geçersiz saymak için. */
+  iat?: number;
 };
 
 function getSecret() {
@@ -36,7 +38,7 @@ export async function verifySessionToken(token: string | undefined | null): Prom
   try {
     const { payload } = await jwtVerify(token, getSecret(), { algorithms: ["HS256"] });
     if (!payload.sub || typeof payload.email !== "string" || typeof payload.name !== "string") return null;
-    return { sub: payload.sub, email: payload.email, name: payload.name };
+    return { sub: payload.sub, email: payload.email, name: payload.name, iat: payload.iat };
   } catch {
     return null;
   }

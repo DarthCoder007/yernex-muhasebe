@@ -12,6 +12,8 @@ import type { Actor } from "@/services/context";
  */
 export const getDashboardContext = cache(async () => {
   const user = await requireUser();
+  // Yönetici geçici şifre ürettiyse önce şifre değiştirilmeli.
+  if (user.mustChangePassword) redirect("/sifre-degistir");
   const companies = await listUserCompanies(user.id);
   if (companies.length === 0) redirect("/sirket-olustur");
 

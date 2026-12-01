@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { unstable_rethrow } from "next/navigation";
 import { ServiceError } from "@/lib/errors";
 import { headers } from "next/headers";
-import { getActiveCompanyCookie, getSession } from "@/lib/auth/session";
+import { getActiveCompanyCookie, getCurrentUser, getSession } from "@/lib/auth/session";
 import type { Actor } from "@/services/context";
 import type { SessionPayload } from "@/lib/auth/jwt";
 
@@ -46,13 +46,16 @@ export async function withActor<T>(fn: (actor: Actor) => Promise<T>, init?: Resp
 
 /** Oturum + aktif şirketi çözer; JSON dışı yanıt veren endpoint'ler (dosya vb.) doğrudan kullanır. */
 export async function resolveActor(): Promise<Actor> {
-  const session = await getSession();
-  if (!session) throw new ServiceError("UNAUTHORIZED", "Oturum açmanız gerekiyor.");
+  const user = await getCurrentUser();
+  if (!user) throw new ServiceError("UNAUTHORIZED", "Oturum açmanız gerekiyor.");
+  if (user.mustChangePassword) {
+    throw new ServiceError("FORBIDDEN", "Devam etmeden önce geçici şifrenizi değiştirmelisiniz (POST /api/v1/auth/change-password).");
+  }
   const companyId = (await headers()).get("x-company-id") ?? (await getActiveCompanyCookie());
   if (!companyId) {
     throw new ServiceError("VALIDATION", "Şirket seçilmedi. İstekte 'X-Company-Id' başlığını gönderin.");
   }
-  return { userId: session.sub, companyId };
+  return { userId: user.id, companyId };
 }
 
 /** URL sorgu parametrelerini düz nesneye çevirir. */
@@ -83,8 +86,24 @@ export async function readBody(req: Request): Promise<{ body: Record<string, unk
 export async function withSession<T>(fn: (session: SessionPayload) => Promise<T>, init?: ResponseInit) {
   try {
     const session = await getSession();
-    if (!session) throw new ServiceError("UNAUTHORIZED", "Oturum açmanız gerekiyor.");
+    // Token'ın yanında kullanıcının hâlâ aktif olduğu ve şifresinin değişmediği doğrulanır.
+    if (!session || !(await getCurrentUser())) throw new ServiceError("UNAUTHORIZED", "Oturum açmanız gerekiyor.");
     return ok(await fn(session), init);
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+
+/**
+ * Üstün Göz (süper admin) uç noktaları için sarmalayıcı: oturum + aktif kullanıcı zorunlu;
+ * süper admin kontrolü servis katmanında (requireSuperAdmin) veritabanından yapılır → aksi 403.
+ */
+export async function withAdmin<T>(fn: (userId: string) => Promise<T>, init?: ResponseInit) {
+  try {
+    const user = await getCurrentUser();
+    if (!user) throw new ServiceError("UNAUTHORIZED", "Oturum açmanız gerekiyor.");
+    return ok(await fn(user.id), init);
   } catch (err) {
     return fail(err);
   }

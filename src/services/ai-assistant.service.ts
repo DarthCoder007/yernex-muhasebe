@@ -30,6 +30,7 @@ import { listExpenseCategories } from "./expense.service";
 import { listAccounts } from "./account.service";
 import { getCashForecast, getKkegSummary, getOverdueReceivables, getVatSummary } from "./report.service";
 import { llmEnabled, parseWithLlm } from "./ai-llm";
+import { buildAiCompanyContext } from "./ai-context.service";
 
 export const aiAssistantInputSchema = z.object({
   message: z.string({ error: "Mesaj gerekli" }).trim().min(1, "Mesaj boş olamaz").max(1000, "Mesaj en fazla 1000 karakter olabilir"),
@@ -71,7 +72,8 @@ export async function runAssistant(actor: Actor, input: unknown): Promise<AiResp
   let parsed: ParsedIntent | null = null;
   let source: AiResponse["source"] = "rules";
   if (llmEnabled()) {
-    parsed = await parseWithLlm(message, ctx, todayIstanbul());
+    const companyContext = await buildAiCompanyContext(actor);
+    parsed = await parseWithLlm(message, ctx, todayIstanbul(), undefined, { companyContext });
     if (parsed) source = "llm";
   }
   parsed ??= parseIntent(message, ctx);

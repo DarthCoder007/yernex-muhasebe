@@ -186,7 +186,7 @@
   }
   /* Butonlar: basınca hafif çökme */
   [data-slot="button"]:not(:disabled):active {
-    transform: scale(0.97);
+    transform: scale(0.98);
   }
   [data-slot="button"] {
     transition-property: color, background-color, border-color, box-shadow, transform, filter, opacity;

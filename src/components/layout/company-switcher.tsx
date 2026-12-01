@@ -16,7 +16,7 @@ import {
 import { switchCompanyAction } from "@/app/(dashboard)/actions";
 import type { CompanySummary } from "@/services/company.service";
 
-const TYPE_SHORT = { SAHIS: "Şahıs", LTD: "Ltd.", AS: "A.Ş." } as const;
+const TYPE_SHORT = { SAHIS: "Şahıs", LIMITED: "Ltd.", ANONIM: "A.Ş.", ORTAKLIK: "Ortaklık" } as const;
 const ROLE_LABEL = { OWNER: "Sahip", ADMIN: "Yönetici", ACCOUNTANT: "Mali Müşavir", VIEWER: "İzleyici" } as const;
 
 export function CompanySwitcher({ companies, activeId }: { companies: CompanySummary[]; activeId: string }) {

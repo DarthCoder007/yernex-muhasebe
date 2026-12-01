@@ -3,15 +3,18 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { NAV_FOOTER, NAV_MAIN, type NavItem } from "./nav-items";
+import { NAV_ADMIN, NAV_FOOTER, NAV_MAIN, type NavItem } from "./nav-items";
 
-export function ActiveNavLinks({ group }: { group: "main" | "footer" }) {
+type NavGroup = "main" | "footer" | "admin";
+const GROUPS: Record<NavGroup, NavItem[]> = { main: NAV_MAIN, footer: NAV_FOOTER, admin: NAV_ADMIN };
+
+export function ActiveNavLinks({ group }: { group: NavGroup }) {
   const pathname = usePathname();
   return <NavLinks group={group} pathname={pathname} />;
 }
 
-export function NavLinks({ group, pathname }: { group: "main" | "footer"; pathname: string | null }) {
-  const items: NavItem[] = group === "main" ? NAV_MAIN : NAV_FOOTER;
+export function NavLinks({ group, pathname }: { group: NavGroup; pathname: string | null }) {
+  const items = GROUPS[group];
   const isActive = (href: string) =>
     pathname !== null && (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`));
 

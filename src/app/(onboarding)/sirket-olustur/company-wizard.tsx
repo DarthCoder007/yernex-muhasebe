@@ -10,11 +10,14 @@ import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
 import { Field } from "@/components/forms/field";
 import { FormAlert } from "@/components/forms/form-alert";
-import { COMPANY_TYPES, createCompanySchema } from "@/lib/validations/company";
+import { createCompanySchema } from "@/lib/validations/company";
+import { COMPANY_TYPES, COMPANY_TYPE_META, type CompanyTypeValue } from "@/lib/company-types";
+import { PartnersEditor, cleanPartners, type PartnerRow } from "@/components/company/partners-editor";
+import { CompanyTypeNotes } from "@/components/company/company-type-notes";
 import { cn } from "@/lib/utils";
 import { createCompanyAction } from "./actions";
 
-type CompanyType = (typeof COMPANY_TYPES)[number]["value"];
+type CompanyType = CompanyTypeValue;
 
 type Values = {
   name: string;
@@ -24,6 +27,8 @@ type Values = {
   tradeRegistryNo: string;
   mersisNo: string;
   isEInvoiceUser: boolean;
+  capital: string;
+  partners: PartnerRow[];
 };
 
 const STEPS = [
@@ -33,18 +38,30 @@ const STEPS = [
     description: "VKN/TCKN, vergi dairesi, sicil",
     fields: ["taxNumber", "taxOffice", "tradeRegistryNo", "mersisNo", "isEInvoiceUser"],
   },
+  { title: "Ortaklar & Sermaye", description: "Türe özel bilgiler", fields: ["capital", "partners"] },
   { title: "Onay", description: "Bilgileri kontrol edin", fields: [] },
 ] as const;
 
-/** Aynı Zod şemasıyla yalnızca ilgili adımın alanlarını doğrular. */
+/** Türe göre gönderilecek ortak/YK listesi (şahısta boş, YK yalnız A.Ş.'de). */
+function partnersFor(values: Values) {
+  if (!values.type || values.type === "SAHIS") return [];
+  const meta = COMPANY_TYPE_META[values.type];
+  return cleanPartners(values.partners.filter((p) => p.kind === "ORTAK" || meta.hasBoard));
+}
+
+function payload(values: Values) {
+  return { ...values, capital: values.type === "LIMITED" || values.type === "ANONIM" ? values.capital : "", partners: partnersFor(values) };
+}
+
+/** Aynı Zod şemasıyla yalnızca ilgili adımın alanlarını doğrular (anahtarlar sunucuyla aynı: "partners.0.name"). */
 function validateStep(values: Values, step: number): Record<string, string> {
-  const result = createCompanySchema.safeParse(values);
+  const result = createCompanySchema.safeParse(payload(values));
   if (result.success) return {};
   const stepFields = new Set<string>(STEPS[step].fields);
   const errors: Record<string, string> = {};
   for (const issue of result.error.issues) {
-    const key = String(issue.path[0]);
-    if (stepFields.has(key) && !errors[key]) errors[key] = issue.message;
+    const key = issue.path.map(String).join(".");
+    if (stepFields.has(String(issue.path[0])) && !errors[key]) errors[key] = issue.message;
   }
   return errors;
 }
@@ -60,19 +77,21 @@ export function CompanyWizard() {
     tradeRegistryNo: "",
     mersisNo: "",
     isEInvoiceUser: false,
+    capital: "",
+    partners: [],
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   // Sunucudan dönen alan hataları (ör. VKN zaten kayıtlı) istemci hatalarının önüne geçer.
-  const fieldError = (k: keyof Values) => errors[k] ?? state.fieldErrors?.[k]?.[0];
+  const fieldError = (k: string) => errors[k] ?? state.fieldErrors?.[k]?.[0];
+  const allErrors: Record<string, string | undefined> = {
+    ...Object.fromEntries(Object.entries(state.fieldErrors ?? {}).map(([k, v]) => [k, v?.[0]])),
+    ...errors,
+  };
 
   const set = <K extends keyof Values>(k: K, v: Values[K]) => {
     setValues((prev) => ({ ...prev, [k]: v }));
-    setErrors((prev) => {
-      const rest = { ...prev };
-      delete rest[k];
-      return rest;
-    });
+    setErrors((prev) => Object.fromEntries(Object.entries(prev).filter(([key]) => key !== k && !(k === "partners" && key.startsWith("partners")))));
   };
 
   const next = () => {
@@ -82,7 +101,10 @@ export function CompanyWizard() {
   };
 
   const isSahis = values.type === "SAHIS";
-  const typeLabel = COMPANY_TYPES.find((t) => t.value === values.type)?.label ?? "—";
+  const meta = values.type ? COMPANY_TYPE_META[values.type] : null;
+  const typeLabel = meta?.label ?? "—";
+  const owners = partnersFor(values).filter((p) => p.kind === "ORTAK");
+  const board = partnersFor(values).filter((p) => p.kind === "YONETIM_KURULU");
 
   return (
     <form
@@ -109,7 +131,7 @@ export function CompanyWizard() {
         </CardHeader>
 
         <CardContent className="grid gap-5">
-          {step === 2 && <FormAlert message={state.error} />}
+          {step === 3 && <FormAlert message={state.error} />}
 
           {/* Adım 1 */}
           <div className={cn("grid gap-5", step !== 0 && "hidden")}>
@@ -148,15 +170,20 @@ export function CompanyWizard() {
                 </SelectContent>
               </Select>
             </Field>
+            {meta && (
+              <p className="rounded-lg bg-muted/60 p-3 text-xs leading-relaxed text-muted-foreground" data-testid="type-description">
+                {meta.description}
+              </p>
+            )}
           </div>
 
           {/* Adım 2 */}
           <div className={cn("grid gap-5 sm:grid-cols-2", step !== 1 && "hidden")}>
             <Field
-              label={isSahis ? "VKN veya TCKN" : "Vergi Kimlik No (VKN)"}
+              label={isSahis ? "İşletme Sahibinin TCKN'si" : "Vergi Kimlik No (VKN)"}
               htmlFor="taxNumber"
               error={fieldError("taxNumber")}
-              hint={isSahis ? "10 haneli VKN veya 11 haneli TCKN" : "10 haneli"}
+              hint={isSahis ? "11 haneli T.C. kimlik numarası (zorunlu)" : meta?.value === "ORTAKLIK" ? "Ortaklığın 10 haneli VKN'si" : "10 haneli"}
             >
               <Input
                 id="taxNumber"
@@ -184,7 +211,7 @@ export function CompanyWizard() {
               label="Ticaret Sicil No"
               htmlFor="tradeRegistryNo"
               error={fieldError("tradeRegistryNo")}
-              hint={isSahis ? "Opsiyonel" : undefined}
+              hint={meta?.requiresRegistry ? "Zorunlu" : "Opsiyonel"}
             >
               <Input
                 id="tradeRegistryNo"
@@ -194,7 +221,7 @@ export function CompanyWizard() {
                 className="h-10"
               />
             </Field>
-            <Field label="MERSİS No" htmlFor="mersisNo" error={fieldError("mersisNo")} hint="16 haneli, opsiyonel">
+            <Field label="MERSİS No" htmlFor="mersisNo" error={fieldError("mersisNo")} hint={meta?.requiresRegistry ? "16 haneli, zorunlu" : "16 haneli, opsiyonel"}>
               <Input
                 id="mersisNo"
                 name="mersisNo"
@@ -227,8 +254,49 @@ export function CompanyWizard() {
             </label>
           </div>
 
-          {/* Adım 3 */}
-          {step === 2 && (
+          {/* Adım 3 — türe özel */}
+          <div className={cn("grid gap-5", step !== 2 && "hidden")}>
+            {values.type === "SAHIS" && <CompanyTypeNotes type="SAHIS" />}
+            {(values.type === "LIMITED" || values.type === "ANONIM") && (
+              <Field label="Sermaye (TL)" htmlFor="capital" error={fieldError("capital")} hint="Ana sözleşmedeki sermaye, opsiyonel">
+                <Input
+                  id="capital"
+                  inputMode="decimal"
+                  value={values.capital}
+                  onChange={(e) => set("capital", e.target.value.replace(/[^\d.,]/g, ""))}
+                  placeholder="Örn. 250.000,00"
+                  aria-invalid={!!fieldError("capital")}
+                  className="h-10 tabular-nums"
+                />
+              </Field>
+            )}
+            {values.type && values.type !== "SAHIS" && (
+              <div className="grid gap-2">
+                <p className="text-sm font-medium">
+                  Ortaklar{values.type === "ORTAKLIK" ? " (en az 2, pay toplamı %100)" : " (opsiyonel)"}
+                </p>
+                <PartnersEditor
+                  kind="ORTAK"
+                  rows={values.partners}
+                  onChange={(rows) => set("partners", rows)}
+                  errors={allErrors}
+                  requireShares={values.type === "ORTAKLIK"}
+                />
+              </div>
+            )}
+            {values.type === "ANONIM" && (
+              <div className="grid gap-2">
+                <p className="text-sm font-medium">Yönetim Kurulu</p>
+                <PartnersEditor kind="YONETIM_KURULU" rows={values.partners} onChange={(rows) => set("partners", rows)} errors={allErrors} />
+              </div>
+            )}
+            {values.type && values.type !== "SAHIS" && <CompanyTypeNotes type={values.type} />}
+          </div>
+          <input type="hidden" name="capital" value={payload(values).capital} />
+          <input type="hidden" name="partners" value={JSON.stringify(partnersFor(values))} />
+
+          {/* Adım 4 */}
+          {step === 3 && (
             <dl className="grid gap-3 text-sm">
               <Summary label="Ünvan" value={values.name} />
               <Summary label="Tür" value={typeLabel} />
@@ -241,6 +309,13 @@ export function CompanyWizard() {
               <Summary label="Ticaret Sicil No" value={values.tradeRegistryNo || "—"} />
               <Summary label="MERSİS No" value={values.mersisNo || "—"} />
               <Summary label="e-Fatura Mükellefi" value={values.isEInvoiceUser ? "Evet" : "Hayır"} />
+              {(values.type === "LIMITED" || values.type === "ANONIM") && (
+                <Summary label="Sermaye" value={values.capital ? values.capital + " TL" : "—"} />
+              )}
+              {owners.length > 0 && (
+                <Summary label="Ortaklar" value={owners.map((o) => o.name + (o.sharePercent ? " (%" + o.sharePercent + ")" : "")).join(", ")} />
+              )}
+              {board.length > 0 && <Summary label="Yönetim Kurulu" value={board.map((b) => b.name).join(", ")} />}
               <Separator />
               <p className="text-xs text-muted-foreground">
                 Şirketiniz oluşturulduğunda varsayılan gider kategorileri ve bir &quot;Merkez Kasa&quot; hesabı
@@ -286,7 +361,7 @@ function Summary({ label, value }: { label: string; value: React.ReactNode }) {
 
 function Stepper({ current }: { current: number }) {
   return (
-    <ol className="grid grid-cols-3 gap-3">
+    <ol className="grid grid-cols-4 gap-3">
       {STEPS.map((s, i) => (
         <li key={s.title} className="space-y-2">
           <div className={cn("h-1 rounded-full bg-border transition-colors", i <= current && "bg-primary")} />

@@ -65,7 +65,7 @@ try {
   console.log(`Hazırlık (bugün ${today}; burn ayları ${M3}, ${M2}, ${M1})`);
   let r = await api("POST", "/api/v1/auth/register", { name: "E2E Adım5", email, password: "Test12345", passwordConfirm: "Test12345" });
   token = r.json.data.token; userIds.push(r.json.data.user.id);
-  r = await api("POST", "/api/v1/companies", { name: "E2E Rapor Ltd. Şti.", type: "LTD", taxNumber: makeVkn(), taxOffice: "Beşiktaş" });
+  r = await api("POST", "/api/v1/companies", { name: "E2E Rapor Ltd. Şti.", type: "LTD", taxNumber: makeVkn(), taxOffice: "Beşiktaş", mersisNo: "0" + String(Date.now()).padStart(15, "0").slice(-15), tradeRegistryNo: "E2E-1" });
   companyId = r.json.data.id;
   check("şirket 201", r.status === 201);
 
