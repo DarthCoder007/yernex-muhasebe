@@ -1,7 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Fiş/fatura görseli yüklemeleri (en fazla 5 MB) + multipart ek yükü.
+  experimental: {
+    serverActions: { bodySizeLimit: "6mb" },
+  },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

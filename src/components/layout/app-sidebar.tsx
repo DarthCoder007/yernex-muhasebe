@@ -1,0 +1,33 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import { BrandMark } from "@/components/brand";
+import { ActiveNavLinks, NavLinks } from "./nav-links";
+
+/**
+ * Statik kabuğa prerender edilir. Aktif menü vurgusu `usePathname()` gerektirdiğinden
+ * (dinamik rotalarda prerender anında bilinmez) Suspense içinde stream edilir;
+ * o ana kadar vurgusuz bağlantılar gösterilir.
+ */
+export function AppSidebar() {
+  return (
+    <aside className="sticky top-0 flex h-screen w-64 print:hidden shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground">
+      <div className="flex h-16 items-center px-5">
+        <Link href="/">
+          <BrandMark />
+        </Link>
+      </div>
+
+      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Ana menü">
+        <Suspense fallback={<NavLinks group="main" pathname={null} />}>
+          <ActiveNavLinks group="main" />
+        </Suspense>
+      </nav>
+
+      <div className="space-y-1 border-t px-3 py-3">
+        <Suspense fallback={<NavLinks group="footer" pathname={null} />}>
+          <ActiveNavLinks group="footer" />
+        </Suspense>
+      </div>
+    </aside>
+  );
+}

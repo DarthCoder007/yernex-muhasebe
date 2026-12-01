@@ -1,0 +1,393 @@
+// =============================================================================
+// Ön Muhasebe — Veritabanı Şeması (PostgreSQL)
+// KURAL: Parasal tutarlar ASLA Float değildir; tümü @db.Decimal(15, 2).
+// Oranlar (KDV, stopaj, tevkifat) ve döviz kurları parasal tutar değildir,
+// ayrı hassasiyetle Decimal olarak tutulur.
+// =============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// -----------------------------------------------------------------------------
+// ENUM'lar
+// -----------------------------------------------------------------------------
+
+enum CompanyType {
+  SAHIS // Şahıs işletmesi
+  LTD // Limited Şirket
+  AS // Anonim Şirket
+}
+
+enum MemberRole {
+  OWNER
+  ADMIN
+  ACCOUNTANT // Mali müşavir / muhasebeci
+  VIEWER
+}
+
+enum TaxIdType {
+  VKN // 10 haneli Vergi Kimlik Numarası
+  TCKN // 11 haneli T.C. Kimlik Numarası
+}
+
+enum ContactType {
+  MUSTERI
+  TEDARIKCI
+  HER_IKISI
+}
+
+enum AccountType {
+  KASA
+  BANKA
+  KREDI_KARTI
+  POS
+}
+
+enum Currency {
+  TRY
+  USD
+  EUR
+}
+
+enum InvoiceDirection {
+  SATIS
+  ALIS
+}
+
+enum InvoiceType {
+  E_FATURA
+  E_ARSIV
+  IHRACAT
+  PROFORMA
+}
+
+enum InvoiceStatus {
+  TASLAK
+  ONAYLANDI
+  KISMI_ODENDI
+  ODENDI
+  IPTAL
+}
+
+enum ExpenseStatus {
+  ODENMEDI
+  KISMI_ODENDI
+  ODENDI
+  IPTAL
+}
+
+enum TransactionType {
+  TAHSILAT // Hesaba para girişi (müşteriden)
+  ODEME // Hesaptan para çıkışı (tedarikçiye / gidere)
+  VIRMAN // Hesaplar arası transfer
+}
+
+// -----------------------------------------------------------------------------
+// KULLANICI & ŞİRKET (çoklu şirket)
+// -----------------------------------------------------------------------------
+
+model User {
+  id           String          @id @default(cuid())
+  email        String          @unique
+  name         String
+  passwordHash String
+  phone        String?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  memberships  CompanyMember[]
+}
+
+model Company {
+  id              String      @id @default(cuid())
+  name            String // Ticari unvan
+  type            CompanyType
+  taxIdType       TaxIdType // Şahıs → genelde TCKN, Ltd/AŞ → VKN
+  taxNumber       String      @unique @db.VarChar(11)
+  taxOffice       String // Vergi Dairesi
+  tradeRegistryNo String? // Ticaret Sicil No (şahıs işletmelerinde opsiyonel)
+  mersisNo        String?     @db.VarChar(16)
+  isEInvoiceUser  Boolean     @default(false) // GİB e-Fatura mükellefi mi?
+  email           String?
+  phone           String?
+  address         String?
+  district        String?
+  city            String?
+  postalCode      String?     @db.VarChar(5)
+  baseCurrency    Currency    @default(TRY)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  members           CompanyMember[]
+  contacts          Contact[]
+  accounts          Account[]
+  invoices          Invoice[]
+  expenses          Expense[]
+  expenseCategories ExpenseCategory[]
+  transactions      Transaction[]
+}
+
+model CompanyMember {
+  id        String     @id @default(cuid())
+  userId    String
+  companyId String
+  role      MemberRole @default(VIEWER)
+  createdAt DateTime   @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, companyId])
+  @@index([companyId])
+}
+
+// -----------------------------------------------------------------------------
+// CARİ KARTLAR
+// -----------------------------------------------------------------------------
+
+model Contact {
+  id             String      @id @default(cuid())
+  companyId      String
+  type           ContactType
+  name           String // Unvan veya Ad Soyad
+  taxIdType      TaxIdType?
+  taxNumber      String?     @db.VarChar(11) // 10 hane VKN / 11 hane TCKN
+  taxOffice      String?
+  isEInvoiceUser Boolean     @default(false) // Alıcı e-Fatura mükellefi ise E_FATURA, değilse E_ARSIV
+  email          String?
+  phone          String?
+  address        String?
+  district       String?
+  city           String?
+  country        String      @default("Türkiye")
+  postalCode     String?     @db.VarChar(10)
+  notes          String?
+  currency       Currency    @default(TRY) // Varsayılan çalışma para birimi
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  deletedAt      DateTime? // Soft delete: hareketi olan cari silinmez
+
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  invoices     Invoice[]
+  expenses     Expense[]
+  transactions Transaction[]
+
+  @@unique([companyId, taxNumber])
+  @@index([companyId, type])
+  @@index([companyId, name])
+}
+
+// -----------------------------------------------------------------------------
+// KASA / BANKA / KREDİ KARTI / POS HESAPLARI
+// -----------------------------------------------------------------------------
+
+model Account {
+  id             String      @id @default(cuid())
+  companyId      String
+  name           String
+  type           AccountType
+  currency       Currency    @default(TRY)
+  bankName       String?
+  iban           String?     @db.VarChar(34)
+  openingBalance Decimal     @default(0) @db.Decimal(15, 2)
+  currentBalance Decimal     @default(0) @db.Decimal(15, 2) // Servis katmanında transaction ile güncellenir
+  isActive       Boolean     @default(true)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  company           Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  transactions      Transaction[] @relation("SourceAccount")
+  incomingTransfers Transaction[] @relation("TargetAccount")
+
+  @@index([companyId, type])
+}
+
+// -----------------------------------------------------------------------------
+// FATURALAR
+// -----------------------------------------------------------------------------
+
+model Invoice {
+  id            String           @id @default(cuid())
+  companyId     String
+  contactId     String
+  direction     InvoiceDirection // Satış / Alış
+  type          InvoiceType
+  status        InvoiceStatus    @default(TASLAK)
+  invoiceNumber String?          @db.VarChar(16) // GİB formatı: ABC2026000000001 (taslakta boş)
+  series        String?          @db.VarChar(3) // Satış faturası seri öneki (örn. FTR); numara onayda atanır
+  ettn          String?          @unique @db.Uuid // e-Belge evrensel tekil numarası
+  issueDate     DateTime         @db.Date
+  dueDate       DateTime?        @db.Date
+  currency      Currency         @default(TRY)
+  exchangeRate  Decimal          @default(1) @db.Decimal(18, 6) // TCMB döviz satış kuru
+
+  // Tutarlar (fatura para biriminde)
+  subtotal      Decimal @default(0) @db.Decimal(15, 2) // KDV hariç ara toplam
+  discountTotal Decimal @default(0) @db.Decimal(15, 2)
+  vatTotal      Decimal @default(0) @db.Decimal(15, 2) // Hesaplanan toplam KDV
+  tevkifatTotal Decimal @default(0) @db.Decimal(15, 2) // KDV tevkifatı (alıcının beyan ettiği kısım)
+  stopajRate    Decimal @default(0) @db.Decimal(5, 2) // Gelir/Kurumlar vergisi stopajı % (örn. 20)
+  stopajTotal   Decimal @default(0) @db.Decimal(15, 2)
+  grandTotal    Decimal @default(0) @db.Decimal(15, 2) // subtotal - discount + vat
+  payableTotal  Decimal @default(0) @db.Decimal(15, 2) // grandTotal - tevkifat - stopaj (ödenecek/tahsil edilecek)
+  paidAmount    Decimal @default(0) @db.Decimal(15, 2) // Allocation'lardan türetilen önbellek
+  grandTotalTry Decimal @default(0) @db.Decimal(15, 2) // Raporlama için TL karşılığı
+
+  notes       String?
+  cancelledAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  company     Company                 @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contact     Contact                 @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  items       InvoiceItem[]
+  allocations TransactionAllocation[]
+
+  @@unique([companyId, direction, contactId, invoiceNumber])
+  @@index([companyId, direction, status])
+  @@index([companyId, issueDate])
+  @@index([companyId, direction, invoiceNumber])
+  @@index([contactId])
+}
+
+model InvoiceItem {
+  id               String  @id @default(cuid())
+  invoiceId        String
+  sortOrder        Int     @default(0)
+  name             String // Ürün / hizmet adı
+  description      String?
+  quantity         Decimal @db.Decimal(15, 4) // Miktar (kg, lt vb. için 4 hane)
+  unit             String  @default("C62") // UN/ECE birim kodu (C62 = Adet)
+  unitPrice        Decimal @db.Decimal(15, 2)
+  discountRate     Decimal @default(0) @db.Decimal(5, 2)
+  vatRate          Decimal @db.Decimal(5, 2) // İzin verilen: 0, 1, 10, 20 (Zod ile doğrulanır)
+  tevkifatRate     Decimal @default(0) @db.Decimal(5, 4) // KDV tevkifat oranı: 0, 0.2, 0.5, 0.7, 0.9 ... (2/10, 5/10 ...)
+  tevkifatCode     String? @db.VarChar(3) // GİB tevkifat kodu (örn. 601, 627)
+  vatExemptionCode String? @db.VarChar(3) // KDV %0 ise istisna kodu (örn. 301 ihracat)
+
+  // Hesaplanmış satır tutarları
+  discountAmount Decimal @default(0) @db.Decimal(15, 2)
+  lineSubtotal   Decimal @db.Decimal(15, 2) // miktar × birim fiyat − iskonto
+  vatAmount      Decimal @db.Decimal(15, 2)
+  tevkifatAmount Decimal @default(0) @db.Decimal(15, 2)
+  lineTotal      Decimal @db.Decimal(15, 2) // lineSubtotal + vatAmount
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+}
+
+// -----------------------------------------------------------------------------
+// GİDERLER
+// -----------------------------------------------------------------------------
+
+model ExpenseCategory {
+  id            String   @id @default(cuid())
+  companyId     String
+  name          String // Kira, Yakıt, Yemek, Kırtasiye, Danışmanlık ...
+  isKkegDefault Boolean  @default(false) // Bu kategorideki giderler varsayılan KKEG mi?
+  createdAt     DateTime @default(now())
+
+  company  Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  expenses Expense[]
+
+  @@unique([companyId, name])
+}
+
+model Expense {
+  id             String        @id @default(cuid())
+  companyId      String
+  categoryId     String
+  contactId      String? // Tedarikçi (fişlerde opsiyonel)
+  status         ExpenseStatus @default(ODENMEDI)
+  documentNumber String? // Fiş / fatura no
+  expenseDate    DateTime      @db.Date
+  dueDate        DateTime?     @db.Date
+  description    String?
+  currency       Currency      @default(TRY)
+  exchangeRate   Decimal       @default(1) @db.Decimal(18, 6)
+
+  netAmount     Decimal @db.Decimal(15, 2) // KDV hariç tutar
+  vatRate       Decimal @default(20) @db.Decimal(5, 2)
+  vatAmount     Decimal @default(0) @db.Decimal(15, 2)
+  stopajRate    Decimal @default(0) @db.Decimal(5, 2) // Örn. kira stopajı %20
+  stopajAmount  Decimal @default(0) @db.Decimal(15, 2)
+  totalAmount   Decimal @db.Decimal(15, 2) // net + KDV
+  payableAmount Decimal @db.Decimal(15, 2) // total − stopaj
+  paidAmount    Decimal @default(0) @db.Decimal(15, 2)
+
+  isKkeg          Boolean @default(false) // Kanunen Kabul Edilmeyen Gider
+  receiptImageUrl String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company     Company                 @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  category    ExpenseCategory         @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  contact     Contact?                @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  allocations TransactionAllocation[]
+
+  @@index([companyId, expenseDate])
+  @@index([companyId, categoryId])
+  @@index([companyId, isKkeg])
+}
+
+// -----------------------------------------------------------------------------
+// FİNANSAL HAREKETLER (Tahsilat / Ödeme / Virman) + PARÇALI ÖDEME
+// -----------------------------------------------------------------------------
+
+model Transaction {
+  id              String          @id @default(cuid())
+  companyId       String
+  type            TransactionType
+  transactionDate DateTime        @db.Date
+  accountId       String // TAHSILAT: giriş hesabı, ODEME: çıkış hesabı, VIRMAN: kaynak hesap
+  targetAccountId String? // Yalnızca VIRMAN
+  contactId       String? // TAHSILAT / ODEME karşı tarafı
+
+  amount       Decimal  @db.Decimal(15, 2) // accountId hesabının para biriminde
+  currency     Currency
+  exchangeRate Decimal  @default(1) @db.Decimal(18, 6)
+  targetAmount Decimal? @db.Decimal(15, 2) // Farklı dövizli hesaplar arası virmanda hedef tutar
+  fee          Decimal  @default(0) @db.Decimal(15, 2) // Banka masrafı / POS komisyonu
+
+  description String?
+  referenceNo String? // Dekont / EFT referansı
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  company       Company                 @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  account       Account                 @relation("SourceAccount", fields: [accountId], references: [id], onDelete: Restrict)
+  targetAccount Account?                @relation("TargetAccount", fields: [targetAccountId], references: [id], onDelete: Restrict)
+  contact       Contact?                @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  allocations   TransactionAllocation[]
+
+  @@index([companyId, transactionDate])
+  @@index([accountId])
+  @@index([contactId])
+}
+
+// Bir tahsilat/ödemenin hangi fatura veya giderlere ne kadar dağıtıldığı.
+// N:M — bir ödeme birden çok faturayı kapatabilir, bir fatura birden çok
+// parçalı ödemeyle kapanabilir. invoiceId XOR expenseId (CHECK kısıtı migration'da).
+model TransactionAllocation {
+  id            String   @id @default(cuid())
+  transactionId String
+  invoiceId     String?
+  expenseId     String?
+  amount        Decimal  @db.Decimal(15, 2) // Belge para biriminde kapatılan tutar
+  createdAt     DateTime @default(now())
+
+  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  invoice     Invoice?    @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  expense     Expense?    @relation(fields: [expenseId], references: [id], onDelete: Restrict)
+
+  @@index([transactionId])
+  @@index([invoiceId])
+  @@index([expenseId])
+}
