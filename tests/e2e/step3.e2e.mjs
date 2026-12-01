@@ -213,6 +213,8 @@ try {
   console.log("Temizlik");
   if (companyId?.startsWith("c")) {
     try {
+      // Allocation → Expense/Invoice FK'ları kısıtlayıcı: önce bağları sil (virman masrafı gideri dahil).
+      await prisma.transactionAllocation.deleteMany({ where: { transaction: { companyId } } });
       await prisma.company.delete({ where: { id: companyId } });
       console.log("  şirket cascade ile silindi");
     } catch (e) {

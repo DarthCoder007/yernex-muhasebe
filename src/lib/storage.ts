@@ -13,7 +13,8 @@ import { ServiceError } from "@/lib/errors";
  * bu modülün arayüzü korunarak Supabase Storage / S3'e taşınmalıdır.
  */
 
-const ROOT = process.env.STORAGE_DIR ?? path.join(process.cwd(), "storage");
+// Çalışma zamanı yolu: derleme izleyicisinin (NFT) tüm projeyi çıktıya eklememesi için izlemeden hariç tutulur.
+const ROOT = path.resolve(/* turbopackIgnore: true */ process.env.STORAGE_DIR ?? path.join(/* turbopackIgnore: true */ process.cwd(), "storage"));
 export const STORAGE_PREFIX = "storage:";
 export const MAX_RECEIPT_BYTES = 5 * 1024 * 1024;
 
