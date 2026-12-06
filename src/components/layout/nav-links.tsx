@@ -3,19 +3,28 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { NAV_ADMIN, NAV_FOOTER, NAV_MAIN, NAV_STRATEGY, NAV_STRATEGY_TITLE, type NavItem } from "./nav-items";
+import { NAV_ADMIN, NAV_FOOTER, NAV_MAIN, NAV_OPS, NAV_OPS_TITLE, NAV_STRATEGY, NAV_STRATEGY_TITLE, type NavItem } from "./nav-items";
 
-type NavGroup = "main" | "strategy" | "footer" | "admin";
-const GROUPS: Record<NavGroup, NavItem[]> = { main: NAV_MAIN, strategy: NAV_STRATEGY, footer: NAV_FOOTER, admin: NAV_ADMIN };
+type NavGroup = "main" | "ops" | "strategy" | "footer" | "admin";
+const GROUPS: Record<NavGroup, NavItem[]> = { main: NAV_MAIN, ops: NAV_OPS, strategy: NAV_STRATEGY, footer: NAV_FOOTER, admin: NAV_ADMIN };
+
+function NavHeading({ title, badge }: { title: string; badge?: string }) {
+  return (
+    <p className="mt-5 mb-1.5 flex items-center gap-2 px-3 text-[11px] font-semibold tracking-wider text-sidebar-foreground/45 uppercase">
+      {title}
+      {badge && <span className="rounded-full bg-sidebar-primary/15 px-1.5 py-px text-[9px] tracking-normal text-sidebar-primary normal-case">{badge}</span>}
+    </p>
+  );
+}
+
+/** İş & Operasyon grubunun başlığı (V3.0). */
+export function OpsNavHeading() {
+  return <NavHeading title={NAV_OPS_TITLE} badge="Yeni" />;
+}
 
 /** Karar destek grubunun başlığı: muhasebe modüllerinden görsel olarak ayırır. */
 export function StrategyNavHeading() {
-  return (
-    <p className="mt-5 mb-1.5 flex items-center gap-2 px-3 text-[11px] font-semibold tracking-wider text-sidebar-foreground/45 uppercase">
-      {NAV_STRATEGY_TITLE}
-      <span className="rounded-full bg-sidebar-primary/15 px-1.5 py-px text-[9px] tracking-normal text-sidebar-primary normal-case">Yeni</span>
-    </p>
-  );
+  return <NavHeading title={NAV_STRATEGY_TITLE} />;
 }
 
 export function ActiveNavLinks({ group }: { group: NavGroup }) {

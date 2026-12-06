@@ -39,6 +39,7 @@ import type { AccountDTO } from "@/services/account.service";
 import type { ContactOption } from "@/services/contact.service";
 import type { ExpenseCategoryDTO } from "@/services/expense.service";
 import type { FxRates } from "@/services/exchange-rate.service";
+import type { ProjectOption } from "@/services/project.service";
 import { createExpenseAction } from "@/app/(dashboard)/giderler/actions";
 import { useAiPrefill } from "@/lib/ai/prefill-store";
 import type { ExpensePrefill } from "@/lib/ai/types";
@@ -51,15 +52,19 @@ type Props = {
   accounts: AccountDTO[];
   rates: FxRates["rates"];
   today: string;
+  /** V3 · opsiyonel proje bağlantısı; `initialProjectId` verilirse dialog açık başlar (proje sayfasından "Gider"). */
+  projects?: ProjectOption[];
+  initialProjectId?: string;
 };
 
 const trNum = (s: string) => s.replace(".", ",");
 const VAT_ITEMS = VAT_RATES.map((r) => ({ value: String(r), label: `%${r}` }));
 const STOPAJ_ITEMS = STOPAJ_PRESETS.map((r) => ({ value: String(r), label: r === 0 ? "Yok" : `%${r}` }));
 const MAX_FILE = 5 * 1024 * 1024;
+const PROJECT_NONE = "__none__";
 
 export function ExpenseFormDialog(props: Props) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(() => !!props.initialProjectId && !!props.projects?.some((p) => p.id === props.initialProjectId));
   const [formKey, setFormKey] = useState(0);
   const [prefill, setPrefill] = useState<ExpensePrefill>();
   // YERNEX AI / hızlı aksiyon: dialog'u ön doldurulmuş açar.
@@ -104,6 +109,8 @@ function ExpenseForm({
   today,
   prefill,
   onDone,
+  projects = [],
+  initialProjectId,
 }: Props & { prefill?: ExpensePrefill; onDone: () => void }) {
   const router = useRouter();
   // Tarama alanından gelen dosya, elle ek seçilmediyse fiş eki olarak gönderilir.
@@ -136,6 +143,7 @@ function ExpenseForm({
   const [description, setDescription] = useState(prefill?.description ?? "");
   const [documentNumber, setDocumentNumber] = useState("");
   const [expenseDate, setExpenseDate] = useState(today);
+  const [projectId, setProjectId] = useState(projects.some((p) => p.id === initialProjectId) ? initialProjectId! : PROJECT_NONE);
 
   const matchingAccounts = accounts.filter((a) => a.currency === currency);
   const [paymentAccountId, setPaymentAccountId] = useState(matchingAccounts[0]?.id ?? "");
@@ -234,6 +242,29 @@ function ExpenseForm({
         <Field label="Açıklama" htmlFor="exp-desc" error={fe("description")} className="sm:col-span-2">
           <Input id="exp-desc" name="description" maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Örn. Ofis kırtasiye alımı" className="h-10" />
         </Field>
+
+        {projects.length > 0 && (
+          <Field label="Proje (opsiyonel)" error={fe("projectId")} className="sm:col-span-2" hint="Proje kârlılığında maliyet olarak sayılır">
+            <input type="hidden" name="projectId" value={projectId === PROJECT_NONE ? "" : projectId} />
+            <Select
+              items={[{ value: PROJECT_NONE, label: "Proje yok" }, ...projects.map((p) => ({ value: p.id, label: p.name }))]}
+              value={projectId}
+              onValueChange={(v) => v && setProjectId(v as string)}
+            >
+              <SelectTrigger className="h-10 w-full" aria-label="Proje">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={PROJECT_NONE}>Proje yok</SelectItem>
+                {projects.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
 
         <Field label="Belge / Fiş No" htmlFor="exp-doc" error={fe("documentNumber")}>
           <Input id="exp-doc" name="documentNumber" maxLength={50} value={documentNumber} onChange={(e) => setDocumentNumber(e.target.value)} className="h-10" />

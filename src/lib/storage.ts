@@ -5,7 +5,7 @@ import path from "node:path";
 import { ServiceError } from "@/lib/errors";
 
 /**
- * Fiş/fatura görselleri için yerel dosya deposu.
+ * Fiş/fatura görselleri ve şirket evrakları için yerel dosya deposu.
  * Dosyalar herkese açık `public/` yerine `storage/` altında tutulur ve yalnızca
  * yetki kontrollü API (`/api/v1/expenses/:id/receipt`) üzerinden sunulur.
  *
@@ -35,25 +35,40 @@ function sniff(buf: Buffer) {
   return SIGNATURES.find((s) => s.test(buf)) ?? null;
 }
 
-export async function saveReceipt(companyId: string, file: File): Promise<string> {
-  if (file.size === 0) throw new ServiceError("VALIDATION", "Dosya boş.", { receipt: ["Dosya boş"] });
-  if (file.size > MAX_RECEIPT_BYTES) {
-    throw new ServiceError("VALIDATION", "Dosya en fazla 5 MB olabilir.", { receipt: ["Dosya en fazla 5 MB olabilir"] });
+export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
+
+/**
+ * Yetki kontrollü depoya dosya yazar (fiş: `receipts/`, evrak: `documents/`).
+ * Tür, uzantıya değil içeriğin imzasına göre belirlenir (JPG, PNG, WEBP, PDF).
+ */
+export async function saveStoredFile(
+  companyId: string,
+  file: File,
+  opts: { folder: "receipts" | "documents"; maxBytes: number; field: string },
+): Promise<string> {
+  const mb = Math.round(opts.maxBytes / 1024 / 1024);
+  if (file.size === 0) throw new ServiceError("VALIDATION", "Dosya boş.", { [opts.field]: ["Dosya boş"] });
+  if (file.size > opts.maxBytes) {
+    throw new ServiceError("VALIDATION", `Dosya en fazla ${mb} MB olabilir.`, { [opts.field]: [`Dosya en fazla ${mb} MB olabilir`] });
   }
   const buf = Buffer.from(await file.arrayBuffer());
   const kind = sniff(buf);
   if (!kind) {
     throw new ServiceError("VALIDATION", "Yalnızca JPG, PNG, WEBP veya PDF yüklenebilir.", {
-      receipt: ["Desteklenmeyen dosya türü"],
+      [opts.field]: ["Desteklenmeyen dosya türü"],
     });
   }
   // companyId cuid'dir; yine de yol enjeksiyonuna karşı yalnızca güvenli karakterlere izin ver.
   const safeCompany = companyId.replace(/[^a-zA-Z0-9_-]/g, "");
-  const rel = path.posix.join("receipts", safeCompany, `${randomUUID()}.${kind.ext}`);
+  const rel = path.posix.join(opts.folder, safeCompany, `${randomUUID()}.${kind.ext}`);
   const abs = path.join(ROOT, rel);
   await mkdir(path.dirname(abs), { recursive: true });
   await writeFile(abs, buf);
   return `${STORAGE_PREFIX}${rel}`;
+}
+
+export function saveReceipt(companyId: string, file: File): Promise<string> {
+  return saveStoredFile(companyId, file, { folder: "receipts", maxBytes: MAX_RECEIPT_BYTES, field: "receipt" });
 }
 
 function resolveKey(key: string) {
@@ -77,3 +92,7 @@ export async function deleteReceipt(key: string | null | undefined) {
   if (!key?.startsWith(STORAGE_PREFIX)) return;
   await unlink(resolveKey(key)).catch(() => undefined);
 }
+
+/** Genel adlar (evrak kasası): fiş fonksiyonlarıyla aynı davranış. */
+export const readStoredFile = readReceipt;
+export const deleteStoredFile = deleteReceipt;

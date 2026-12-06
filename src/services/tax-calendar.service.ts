@@ -18,6 +18,8 @@ import { PROVISIONAL_TAX_RATE, computeIncomeTax, distributeProfit, flatTax, CORP
 import { todayIstanbul, dateOnlyToDate } from "@/lib/validations/common";
 import { authorize, parseOrThrow, type Actor } from "./context";
 import { getOverdueReceivables, getProfitForRange, getVatPositionForMonth } from "./report.service";
+import { getExpiringDocuments } from "./document.service";
+import { DOCUMENT_CATEGORY_LABEL, expiryLabel } from "@/lib/documents/expiry";
 import { getCompanyDetails } from "./company.service";
 
 export type TaxAmount = {
@@ -225,7 +227,7 @@ export async function setTaxObligationStatus(actor: Actor, input: unknown) {
 
 export type AppNotification = {
   id: string;
-  kind: "TAX" | "INVOICE" | "RISK";
+  kind: "TAX" | "INVOICE" | "RISK" | "DOCUMENT";
   severity: "critical" | "warning";
   title: string;
   detail: string;
@@ -259,10 +261,11 @@ async function getCriticalRiskNotification(companyId: string): Promise<AppNotifi
 
 /** 7 gün içinde yaklaşan / geciken vergi kalemleri + vadesi geçmiş alacaklar + kritik risk raporu. */
 export async function getNotifications(actor: Actor): Promise<{ count: number; items: AppNotification[] }> {
-  const [cal, overdue, risk] = await Promise.all([
+  const [cal, overdue, risk, expiring] = await Promise.all([
     getTaxCalendar(actor, { days: 7, pastDays: 30 }),
     getOverdueReceivables(actor, 5),
     getCriticalRiskNotification(actor.companyId),
+    getExpiringDocuments(actor.companyId),
   ]);
   const tax: AppNotification[] = cal.items
     // Devreden KDV'de ödeme yoktur ama beyanname yine verilmelidir → tüm tamamlanmamış kalemler.
@@ -287,6 +290,17 @@ export async function getNotifications(actor: Actor): Promise<{ count: number; i
     daysLeft: -o.overdueDays,
     href: `/satislar/${o.id}`,
   }));
-  const items = [...(risk ? [risk] : []), ...tax, ...inv];
-  return { count: (risk ? 1 : 0) + tax.length + overdue.count, items };
+  // V3 · Evrak kasası: bitişi 30 gün içinde olan / son 30 günde dolan sözleşme ve evraklar
+  const docs: AppNotification[] = expiring.map((d) => ({
+    id: `doc:${d.id}:${d.expiryDate}`,
+    kind: "DOCUMENT",
+    severity: d.daysLeft <= 7 ? "critical" : "warning",
+    title: d.daysLeft < 0 ? `Süresi doldu: ${d.title}` : `Süresi doluyor: ${d.title}`,
+    detail: `${DOCUMENT_CATEGORY_LABEL[d.category]}${d.contactName ? ` · ${d.contactName}` : ""} · ${expiryLabel(d.daysLeft)}`,
+    dueDate: d.expiryDate,
+    daysLeft: d.daysLeft,
+    href: "/evrak-kasasi?durum=yaklasan",
+  }));
+  const items = [...(risk ? [risk] : []), ...tax, ...docs, ...inv];
+  return { count: (risk ? 1 : 0) + tax.length + docs.length + overdue.count, items };
 }

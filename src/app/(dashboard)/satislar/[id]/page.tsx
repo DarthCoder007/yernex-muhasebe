@@ -112,6 +112,32 @@ export default async function InvoiceDetailPage({ params }: PageProps<"/satislar
             </CardContent>
           </Card>
 
+          {(invoice.project || invoice.fromProposal) && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Bağlantılar</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2 text-sm">
+                {invoice.project && (
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-muted-foreground">Proje</span>
+                    <Link href={`/projeler/${invoice.project.id}`} className="truncate font-medium hover:underline">
+                      {invoice.project.name}
+                    </Link>
+                  </div>
+                )}
+                {invoice.fromProposal && (
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-muted-foreground">Kaynak teklif</span>
+                    <Link href={`/teklifler/${invoice.fromProposal.id}`} className="font-mono font-medium hover:underline">
+                      {invoice.fromProposal.proposalNo}
+                    </Link>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
+
           <Card>
             <CardHeader>
               <CardTitle className="text-base">{isSale ? "Tahsilatlar" : "Ödemeler"}</CardTitle>

@@ -8,6 +8,7 @@ import { expenseListQuerySchema, expenseSchema, type ExpenseListQuery } from "@/
 import { paymentSchema } from "@/lib/validations/invoice";
 import { calculateExpense } from "./tax-engine";
 import { authorize, parseOrThrow, type Actor } from "./context";
+import { resolveProjectId } from "./project-link";
 import { getTcmbRates } from "./exchange-rate.service";
 import { recordPaymentTx, reversePaymentTx, TX_OPTIONS, type DocumentPaymentParams } from "./transaction.service";
 
@@ -18,6 +19,7 @@ export type ExpenseDTO = {
   status: Expense["status"];
   category: { id: string; name: string };
   contact: { id: string; name: string } | null;
+  project: { id: string; name: string } | null;
   documentNumber: string | null;
   expenseDate: string;
   dueDate: string | null;
@@ -47,12 +49,14 @@ const dateOnly = (d: Date) => d.toISOString().slice(0, 10);
 type ExpenseRow = Expense & {
   category: { id: string; name: string };
   contact: { id: string; name: string } | null;
+  project: { id: string; name: string } | null;
   allocations: { transaction: { type: string } }[];
 };
 
 const expenseInclude = {
   category: { select: { id: true, name: true } },
   contact: { select: { id: true, name: true } },
+  project: { select: { id: true, name: true } },
   allocations: { select: { transaction: { select: { type: true } } } },
 } satisfies Prisma.ExpenseInclude;
 
@@ -62,6 +66,7 @@ function toDTO(e: ExpenseRow): ExpenseDTO {
     status: e.status,
     category: e.category,
     contact: e.contact,
+    project: e.project,
     documentNumber: e.documentNumber,
     expenseDate: dateOnly(e.expenseDate),
     dueDate: e.dueDate ? dateOnly(e.dueDate) : null,
@@ -180,6 +185,7 @@ export async function createExpense(actor: Actor, input: unknown, receiptFile?: 
   ]);
   if (!category) throw new ServiceError("NOT_FOUND", "Kategori bulunamadı.", { categoryId: ["Kategori bulunamadı"] });
   if (d.contactId && !contact) throw new ServiceError("NOT_FOUND", "Cari bulunamadı.", { contactId: ["Cari bulunamadı"] });
+  const projectId = await resolveProjectId(actor.companyId, d.projectId);
 
   const calc = calculateExpense({ netAmount: d.netAmount, vatRate: d.vatRate, stopajRate: d.stopajRate });
   const fx = d.paidNow ? await getTcmbRates() : null;
@@ -194,6 +200,7 @@ export async function createExpense(actor: Actor, input: unknown, receiptFile?: 
           companyId: actor.companyId,
           categoryId: category.id,
           contactId: contact?.id ?? null,
+          projectId,
           status: "ODENMEDI",
           documentNumber: d.documentNumber,
           expenseDate: dateOnlyToDate(d.expenseDate),

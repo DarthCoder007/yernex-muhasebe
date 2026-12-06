@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { BellIcon, CalendarClockIcon, FileWarningIcon, ShieldAlertIcon } from "lucide-react";
+import { BellIcon, CalendarClockIcon, FileClockIcon, FileWarningIcon, ShieldAlertIcon } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -111,11 +111,11 @@ export function NotificationBell() {
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         {count === 0 ? (
-          <p className="px-2 py-6 text-center text-sm text-muted-foreground">Yaklaşan vergi veya gecikmiş fatura yok.</p>
+          <p className="px-2 py-6 text-center text-sm text-muted-foreground">Yaklaşan vergi, gecikmiş fatura veya süresi dolan evrak yok.</p>
         ) : (
           <DropdownMenuGroup>
             {items.map((n) => {
-              const Icon = n.kind === "TAX" ? CalendarClockIcon : n.kind === "RISK" ? ShieldAlertIcon : FileWarningIcon;
+              const Icon = n.kind === "TAX" ? CalendarClockIcon : n.kind === "RISK" ? ShieldAlertIcon : n.kind === "DOCUMENT" ? FileClockIcon : FileWarningIcon;
               return (
                 <DropdownMenuItem key={n.id} onClick={() => router.push(n.href)} className="items-start gap-2.5 py-2">
                   <Icon className={cn("mt-0.5", n.severity === "critical" ? "text-amber-600 dark:text-amber-400" : "text-emerald-600 dark:text-emerald-400")} />

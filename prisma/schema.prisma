@@ -150,6 +150,9 @@ model Company {
   marketAnalyses    MarketAnalysis[]
   riskReports       RiskReport[]
   recurringInvoices RecurringInvoice[]
+  proposals         Proposal[]
+  projects          Project[]
+  documents         CompanyDocument[]
 }
 
 // -----------------------------------------------------------------------------
@@ -340,6 +343,9 @@ model Contact {
   expenses          Expense[]
   transactions      Transaction[]
   recurringInvoices RecurringInvoice[]
+  proposals         Proposal[]
+  projects          Project[]
+  documents         CompanyDocument[]
 
   @@unique([companyId, taxNumber])
   @@index([companyId, type])
@@ -403,20 +409,24 @@ model Invoice {
   grandTotalTry Decimal @default(0) @db.Decimal(15, 2) // Raporlama için TL karşılığı
 
   notes       String?
+  projectId   String? // V3 · Proje kârlılığı (opsiyonel)
   cancelledAt DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  company     Company                 @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  contact     Contact                 @relation(fields: [contactId], references: [id], onDelete: Restrict)
-  items       InvoiceItem[]
-  allocations TransactionAllocation[]
+  company      Company                 @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contact      Contact                 @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  project      Project?                @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  items        InvoiceItem[]
+  allocations  TransactionAllocation[]
+  fromProposal Proposal?               @relation("ProposalInvoice")
 
   @@unique([companyId, direction, contactId, invoiceNumber])
   @@index([companyId, direction, status])
   @@index([companyId, issueDate])
   @@index([companyId, direction, invoiceNumber])
   @@index([contactId])
+  @@index([projectId])
 }
 
 model InvoiceItem {
@@ -487,6 +497,7 @@ model Expense {
 
   isKkeg          Boolean @default(false) // Kanunen Kabul Edilmeyen Gider
   receiptImageUrl String?
+  projectId       String? // V3 · Proje kârlılığı (opsiyonel)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -494,11 +505,13 @@ model Expense {
   company     Company                 @relation(fields: [companyId], references: [id], onDelete: Cascade)
   category    ExpenseCategory         @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   contact     Contact?                @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  project     Project?                @relation(fields: [projectId], references: [id], onDelete: SetNull)
   allocations TransactionAllocation[]
 
   @@index([companyId, expenseDate])
   @@index([companyId, categoryId])
   @@index([companyId, isKkeg])
+  @@index([projectId])
 }
 
 // -----------------------------------------------------------------------------
@@ -557,4 +570,141 @@ model TransactionAllocation {
   @@index([transactionId])
   @@index([invoiceId])
   @@index([expenseId])
+}
+
+// -----------------------------------------------------------------------------
+// V3.0 Faz 1 — İş & Operasyon: CRM teklifleri, proje kârlılığı, evrak kasası
+// -----------------------------------------------------------------------------
+
+enum ProposalStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  REJECTED
+  EXPIRED
+}
+
+/// Müşteri teklifi. Kabul edilen teklif tek tıkla taslak satış faturasına dönüştürülür.
+model Proposal {
+  id                 String         @id @default(cuid())
+  companyId          String
+  contactId          String
+  projectId          String?
+  proposalNo         String         @db.VarChar(20) // TKL-2026-0001 (şirket + yıl bazında sıralı)
+  title              String
+  status             ProposalStatus @default(DRAFT)
+  issueDate          DateTime       @db.Date
+  validUntil         DateTime       @db.Date
+  currency           Currency       @default(TRY)
+  exchangeRate       Decimal        @default(1) @db.Decimal(18, 6)
+  subtotal           Decimal        @default(0) @db.Decimal(15, 2) // KDV matrahı (iskonto sonrası)
+  discountTotal      Decimal        @default(0) @db.Decimal(15, 2)
+  vatTotal           Decimal        @default(0) @db.Decimal(15, 2)
+  grandTotal         Decimal        @default(0) @db.Decimal(15, 2)
+  notes              String?
+  sentAt             DateTime?
+  decidedAt          DateTime? // kabul / ret anı
+  convertedAt        DateTime? // dönüşüm kilidi (compare-and-set)
+  convertedInvoiceId String?        @unique
+  createdById        String?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  company          Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contact          Contact        @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  project          Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  convertedInvoice Invoice?       @relation("ProposalInvoice", fields: [convertedInvoiceId], references: [id], onDelete: SetNull)
+  items            ProposalItem[]
+
+  @@unique([companyId, proposalNo])
+  @@index([companyId, status])
+  @@index([contactId])
+}
+
+model ProposalItem {
+  id               String  @id @default(cuid())
+  proposalId       String
+  sortOrder        Int     @default(0)
+  name             String
+  description      String?
+  quantity         Decimal @db.Decimal(15, 4)
+  unit             String  @default("C62")
+  unitPrice        Decimal @db.Decimal(15, 2)
+  discountRate     Decimal @default(0) @db.Decimal(5, 2)
+  vatRate          Decimal @db.Decimal(5, 2)
+  vatExemptionCode String? @db.VarChar(3)
+  tevkifatCode     String? @db.VarChar(3)
+  lineSubtotal     Decimal @db.Decimal(15, 2)
+  vatAmount        Decimal @db.Decimal(15, 2)
+  lineTotal        Decimal @db.Decimal(15, 2)
+
+  proposal Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+
+  @@index([proposalId])
+}
+
+enum ProjectStatus {
+  PLANNING
+  ACTIVE
+  COMPLETED
+  ON_HOLD
+}
+
+/// İş / proje: bağlı satış faturaları gelir, alış faturaları + giderler maliyet olarak toplanır.
+model Project {
+  id           String        @id @default(cuid())
+  companyId    String
+  contactId    String?
+  name         String
+  status       ProjectStatus @default(PLANNING)
+  budgetAmount Decimal?      @db.Decimal(15, 2) // Maliyet bütçesi (proje para biriminde)
+  currency     Currency      @default(TRY)
+  startDate    DateTime?     @db.Date
+  dueDate      DateTime?     @db.Date
+  notes        String?
+  createdById  String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contact   Contact?   @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  invoices  Invoice[]
+  expenses  Expense[]
+  proposals Proposal[]
+
+  @@unique([companyId, name])
+  @@index([companyId, status])
+}
+
+enum DocumentCategory {
+  KURULUS_EVRAKI
+  VERGI_LEVHASI
+  IMZA_SIRKULERI
+  MUSTERI_SOZLESMESI
+  KIRA_KONTRATI
+  DIGER
+}
+
+/// Şirket evrak & sözleşme kasası. Bitişi 30 gün içinde olanlar bildirim zili + YERNEX AI bağlamına girer.
+model CompanyDocument {
+  id          String           @id @default(cuid())
+  companyId   String
+  contactId   String?
+  title       String
+  category    DocumentCategory
+  fileUrl     String // "storage:documents/…" (yetki kontrollü) veya https bağlantısı
+  fileName    String?
+  fileSize    Int?
+  issueDate   DateTime?        @db.Date
+  expiryDate  DateTime?        @db.Date
+  notes       String?
+  createdById String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  company Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contact Contact? @relation(fields: [contactId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, expiryDate])
+  @@index([companyId, category])
 }

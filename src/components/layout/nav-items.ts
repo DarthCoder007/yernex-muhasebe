@@ -1,5 +1,8 @@
 import {
+  BriefcaseBusinessIcon,
   CalendarClockIcon,
+  FileSignatureIcon,
+  FolderLockIcon,
   ClipboardListIcon,
   EyeIcon,
   FileTextIcon,
@@ -23,6 +26,14 @@ export const NAV_MAIN: NavItem[] = [
   { href: "/kasa-banka", label: "Kasa & Banka", icon: LandmarkIcon },
   { href: "/raporlar", label: "Mali Müşavir Raporları", icon: ClipboardListIcon },
   { href: "/vergi-takvimi", label: "Vergi Takvimi", icon: CalendarClockIcon },
+];
+
+/** V3.0 iş & operasyon modülleri (CRM teklifleri, proje kârlılığı, evrak kasası). */
+export const NAV_OPS_TITLE = "İş & Operasyon";
+export const NAV_OPS: NavItem[] = [
+  { href: "/teklifler", label: "Teklifler (CRM)", icon: FileSignatureIcon },
+  { href: "/projeler", label: "Projeler", icon: BriefcaseBusinessIcon },
+  { href: "/evrak-kasasi", label: "Evrak Kasası", icon: FolderLockIcon },
 ];
 
 /** V2.1 karar destek modülleri — menüde muhasebe modüllerinden ayrı bir grup olarak gösterilir. */

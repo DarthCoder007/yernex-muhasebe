@@ -13,6 +13,7 @@ import {
 } from "@/lib/validations/invoice";
 import { calculateInvoice } from "./tax-engine";
 import { authorize, parseOrThrow, type Actor } from "./context";
+import { resolveProjectId } from "./project-link";
 import { getCompanyProfile, type CompanyProfile } from "./company.service";
 import { getTcmbRates } from "./exchange-rate.service";
 import { recordPaymentTx, TX_OPTIONS, type DocumentPaymentParams, type TransactionDTO } from "./transaction.service";
@@ -84,6 +85,9 @@ export type InvoiceDetail = InvoiceListItem & {
   notes: string | null;
   cancelledAt: string | null;
   createdAt: string;
+  /** V3 · bağlı proje ve (tekliften dönüştürüldüyse) kaynak teklif */
+  project: { id: string; name: string } | null;
+  fromProposal: { id: string; proposalNo: string } | null;
   items: InvoiceItemDTO[];
   vatBreakdown: { vatRate: number; base: string; vatAmount: string; tevkifatAmount: string }[];
   payments: InvoicePaymentDTO[];
@@ -232,6 +236,8 @@ export async function getInvoice(actor: Actor, id: string): Promise<InvoiceDetai
     where: { id, companyId: actor.companyId },
     include: {
       contact: true,
+      project: { select: { id: true, name: true } },
+      fromProposal: { select: { id: true, proposalNo: true } },
       items: { orderBy: { sortOrder: "asc" } },
       allocations: {
         include: { transaction: { include: { account: { select: { id: true, name: true } } } } },
@@ -264,6 +270,8 @@ export async function getInvoice(actor: Actor, id: string): Promise<InvoiceDetai
     notes: inv.notes,
     cancelledAt: inv.cancelledAt?.toISOString() ?? null,
     createdAt: inv.createdAt.toISOString(),
+    project: inv.project,
+    fromProposal: inv.fromProposal,
     items,
     vatBreakdown: [...breakdown.entries()]
       .sort(([a], [b]) => a - b)
@@ -331,6 +339,7 @@ export async function createInvoice(actor: Actor, input: unknown): Promise<{ id:
     });
   }
 
+  const projectId = await resolveProjectId(actor.companyId, d.projectId);
   const totals = calculateInvoice({ lines: d.items, stopajRate: d.stopajRate });
 
   try {
@@ -357,6 +366,7 @@ export async function createInvoice(actor: Actor, input: unknown): Promise<{ id:
         payableTotal: totals.payableTotal.toFixed(2),
         grandTotalTry: round2(totals.grandTotal.mul(d.exchangeRate)).toFixed(2),
         notes: d.notes,
+        projectId,
         items: {
           create: d.items.map((l, i) => {
             const r = totals.lines[i];
@@ -460,7 +470,11 @@ export async function deleteInvoice(actor: Actor, id: string) {
   const inv = await prisma.invoice.findFirst({ where: { id, companyId: actor.companyId }, select: { status: true } });
   if (!inv) throw new ServiceError("NOT_FOUND", "Fatura bulunamadı.");
   if (inv.status !== "TASLAK") throw new ServiceError("CONFLICT", "Yalnızca taslak faturalar silinebilir; onaylı faturayı iptal edin.");
-  await prisma.invoice.delete({ where: { id } });
+  // Tekliften dönüştürülmüş taslak silinirse teklif yeniden dönüştürülebilir olur (kilit + bağlantı kalkar).
+  await prisma.$transaction([
+    prisma.proposal.updateMany({ where: { convertedInvoiceId: id, companyId: actor.companyId }, data: { convertedInvoiceId: null, convertedAt: null } }),
+    prisma.invoice.delete({ where: { id } }),
+  ]);
   return { id, deleted: true };
 }
 

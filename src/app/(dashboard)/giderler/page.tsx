@@ -19,6 +19,7 @@ import { listAccounts } from "@/services/account.service";
 import { listContactOptions } from "@/services/contact.service";
 import { getTcmbRates } from "@/services/exchange-rate.service";
 import { getExpenseStats, listExpenseCategories, listExpenses } from "@/services/expense.service";
+import { listProjectOptions } from "@/services/project.service";
 import { addExpensePaymentAction } from "./actions";
 
 export const metadata: Metadata = { title: "Giderler & Fişler" };
@@ -39,9 +40,9 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/giderle
     getExpenseStats(actor),
     listExpenseCategories(actor),
   ]);
-  const [contacts, accounts, fx] = canWrite
-    ? await Promise.all([listContactOptions(actor, "TEDARIKCI"), listAccounts(actor), getTcmbRates()])
-    : [[], [], null];
+  const [contacts, accounts, fx, projects] = canWrite
+    ? await Promise.all([listContactOptions(actor, "TEDARIKCI"), listAccounts(actor), getTcmbRates(), listProjectOptions(actor)])
+    : [[], [], null, []];
   const today = todayIstanbul();
   const filtered = !!(kategori || durum || kkeg || q);
 
@@ -61,7 +62,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/giderle
       <PageHeader
         title="Giderler & Fişler"
         description="Gider fişleri, KDV / stopaj hesapları ve KKEG takibi"
-        actions={canWrite && fx && <ExpenseFormDialog categories={categories} contacts={contacts} accounts={accounts} rates={fx.rates} today={today} />}
+        actions={canWrite && fx && <ExpenseFormDialog categories={categories} contacts={contacts} accounts={accounts} rates={fx.rates} today={today} projects={projects} initialProjectId={str(sp.proje)} />}
       />
 
       <div className="space-y-4">

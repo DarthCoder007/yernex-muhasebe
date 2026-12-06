@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { BrandLogo } from "@/components/brand";
 import { getCurrentUser } from "@/lib/auth/session";
-import { ActiveNavLinks, NavLinks, StrategyNavHeading } from "./nav-links";
+import { ActiveNavLinks, NavLinks, OpsNavHeading, StrategyNavHeading } from "./nav-links";
 
 /**
  * Statik kabuğa prerender edilir. Aktif menü vurgusu `usePathname()` gerektirdiğinden
@@ -22,6 +22,12 @@ export function AppSidebar() {
         <Suspense fallback={<NavLinks group="main" pathname={null} />}>
           <ActiveNavLinks group="main" />
         </Suspense>
+        <OpsNavHeading />
+        <div className="space-y-1">
+          <Suspense fallback={<NavLinks group="ops" pathname={null} />}>
+            <ActiveNavLinks group="ops" />
+          </Suspense>
+        </div>
         <StrategyNavHeading />
         <div className="space-y-1 rounded-xl border border-sidebar-primary/15 bg-sidebar-primary/[0.04] p-1">
           <Suspense fallback={<NavLinks group="strategy" pathname={null} />}>

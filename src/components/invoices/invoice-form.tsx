@@ -39,6 +39,7 @@ import {
 } from "@/services/tax-engine";
 import type { ContactOption } from "@/services/contact.service";
 import type { FxRates } from "@/services/exchange-rate.service";
+import type { ProjectOption } from "@/services/project.service";
 import { createInvoiceAction } from "@/app/(dashboard)/satislar/actions";
 import { useAiPrefill } from "@/lib/ai/prefill-store";
 import type { InvoicePrefill } from "@/lib/ai/types";
@@ -62,6 +63,9 @@ type Props = {
   contacts: ContactOption[];
   rates: FxRates["rates"];
   today: string;
+  /** V3 · opsiyonel proje bağlantısı */
+  projects?: ProjectOption[];
+  initialProjectId?: string;
 };
 
 const NONE = "__none__";
@@ -115,7 +119,7 @@ export function InvoiceForm(props: Props) {
   return <InvoiceFormInner key={formKey} {...props} prefill={prefill} />;
 }
 
-function InvoiceFormInner({ direction, contacts, rates, today, prefill }: Props & { prefill?: InvoicePrefill }) {
+function InvoiceFormInner({ direction, contacts, rates, today, prefill, projects = [], initialProjectId }: Props & { prefill?: InvoicePrefill }) {
   const router = useRouter();
   const isSale = direction === "SATIS";
   const keySeq = useRef(1);
@@ -147,6 +151,7 @@ function InvoiceFormInner({ direction, contacts, rates, today, prefill }: Props 
   const [exchangeRate, setExchangeRate] = useState(initialCurrency === "TRY" ? "" : trNum(rates[initialCurrency].buying));
   const [stopajRate, setStopajRate] = useState("0");
   const [notes, setNotes] = useState("");
+  const [projectId, setProjectId] = useState(projects.some((p) => p.id === initialProjectId) ? initialProjectId! : NONE);
   const [lines, setLines] = useState<Line[]>(() => [
     {
       key: "l0",
@@ -254,6 +259,7 @@ function InvoiceFormInner({ direction, contacts, rates, today, prefill }: Props 
       exchangeRate: currency === "TRY" ? undefined : exchangeRate,
       stopajRate,
       notes,
+      projectId: projectId === NONE ? "" : projectId,
       items: lines.map((l) => ({
         name: l.name,
         description: l.description,
@@ -624,9 +630,30 @@ function InvoiceFormInner({ direction, contacts, rates, today, prefill }: Props 
       <div className="grid gap-6 lg:grid-cols-[1fr_26rem]">
         <Card className="h-fit">
           <CardHeader>
-            <CardTitle className="text-base">Notlar</CardTitle>
+            <CardTitle className="text-base">{projects.length ? "Notlar & Proje" : "Notlar"}</CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-4">
+            {projects.length > 0 && (
+              <Field label="Proje (opsiyonel)" error={fe("projectId")} hint="Proje kârlılığında gelir/maliyet olarak sayılır">
+                <Select
+                  items={[{ value: NONE, label: "Proje yok" }, ...projects.map((p) => ({ value: p.id, label: p.name }))]}
+                  value={projectId}
+                  onValueChange={(v) => v && setProjectId(v as string)}
+                >
+                  <SelectTrigger className="h-10 w-full" aria-label="Proje">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NONE}>Proje yok</SelectItem>
+                    {projects.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+            )}
             <Textarea
               value={notes}
               onChange={(e) => setNotes(e.target.value)}

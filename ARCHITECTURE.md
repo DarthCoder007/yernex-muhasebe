@@ -220,8 +220,8 @@ components/
 |---|---|
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint (next config) |
-| `npm test` | Vitest — 236 unit test |
-| `npm run test:e2e` | 475 kontrol (step3: 53 · step4: 92 · step5: 55 · step6: 58 · step7: 78 · step8: 16 sihirbaz gezinmesi / çıkış · step9: 45 pazar analizi + risk raporları · step10: 78 fiş tarama + ekstre içe aktarma + tekrarlayan fatura); `localhost:3123`'te çalışan sunucu gerektirir (`E2E_BASE_URL` ile değişir), kendi `e2e-…@test.invalid` verisini temizler (`E2E_KEEP=1` hariç). Supabase (Tokyo) gecikmesiyle ~10+ dk sürer; sunucuyu `YERNEX_AI_OFFLINE=1` ile başlatmak AI kredisi harcamaz |
+| `npm test` | Vitest — 258 unit test |
+| `npm run test:e2e` | 552 kontrol (step3: 53 · step4: 92 · step5: 55 · step6: 58 · step7: 78 · step8: 16 sihirbaz gezinmesi / çıkış · step9: 45 pazar analizi + risk raporları · step10: 78 fiş tarama + ekstre içe aktarma + tekrarlayan fatura · step11: 77 teklif → fatura, proje kârlılığı, evrak kasası); `localhost:3123`'te çalışan sunucu gerektirir (`E2E_BASE_URL` ile değişir), kendi `e2e-…@test.invalid` verisini temizler (`E2E_KEEP=1` hariç). Supabase (Tokyo) gecikmesiyle ~10+ dk sürer; sunucuyu `YERNEX_AI_OFFLINE=1` ile başlatmak AI kredisi harcamaz |
 | `npm run build` | üretim derlemesi (uyarısız) |
 
 ## 9. Ortam Değişkenleri
@@ -409,6 +409,51 @@ Migration: `20261206150000_v21_recurring_invoices_bank_import` (yalnızca ekleme
   - Üretim bilinçli olarak RSC render'ında yapılmaz: Cache Components ön-render'ı `crypto.randomUUID()` gibi çağrılarda askıya alınabilir, veri yazan bir işlem orada yarıda kalabilir.
 - UI: `/satislar?yon=tekrarlayan` sekmesi. Özet kartları, şablon tablosu (sonraki kesim, tutar, durum Aktif/Duraklatıldı/Tamamlandı) ve "Şimdi Üret" / "Duraklat · Devam Et" / "Sil" aksiyonları; ayrıca "Yeni Tekrarlayan Fatura" diyaloğu.
 
+### 11.8 V3.0 Faz 1 · İş & Operasyon (Business Operating System)
+Migration: `20261206180000_v3_proposals_projects_documents` (yalnızca ekleme). Yeni tablolar: `Proposal`, `ProposalItem`, `Project`, `CompanyDocument`; yeni enum'lar: `ProposalStatus`, `ProjectStatus`, `DocumentCategory`. `Invoice.projectId` ve `Expense.projectId` boş bırakılabilir, `onDelete: SetNull` ile bağlıdır; mevcut kayıtlar etkilenmez.
+Menüde yeni grup **"İş & Operasyon"** (`NAV_OPS`) var: Teklifler (CRM), Projeler, Evrak Kasası.
+
+**V3-1 · CRM & teklifler** — `/api/v1/proposals` (GET `?status=` → `{ items, funnel }`, POST), `/:id` (GET, PATCH `{status: SENT|ACCEPTED|REJECTED}`, DELETE), `/:id/convert-to-invoice` (POST)
+- Kalemler `invoiceLineSchema` ile doğrulanır ve `calculateInvoice` ile hesaplanır; tevkifat/istisna kodları da saklanır, böylece faturaya dönüşüm kayıpsızdır.
+- Numara: `TKL-YYYY-NNNN`, şirket + yıl bazında sıralıdır; benzersizlik ihlalinde yeniden denenir.
+- `lib/proposals/rules` (saf):
+  - `effectiveProposalStatus`: geçerliliği geçen DRAFT/SENT teklif **EXPIRED** sayılır. Bu durum türetilir, saklanmaz.
+  - `transitionError`: DRAFT → SENT/ACCEPTED/REJECTED; SENT → ACCEPTED/REJECTED; ACCEPTED → REJECTED; REJECTED → SENT. Süresi dolan teklif kabul edilemez; dönüştürülmüş teklif kilitlidir.
+  - `proposalFunnel`: açık tutar (TL) ve kazanma oranı = kabul / (kabul + ret + süresi dolan).
+- **Tek tıkla dönüşüm:**
+  - Yalnızca ACCEPTED teklif dönüşür. Önce `convertedAt` alanı koşullu güncellemeyle kilitlenir (compare-and-set); eşzamanlı ikinci istek 409 alır.
+  - Ardından `createInvoice` çalışır ve **TASLAK** satış faturası oluşur: tür alıcıya göre e-Fatura/e-Arşiv, kur TCMB alış, proje bağlantısı taşınır, notta teklif no yer alır.
+  - Fatura oluşturma hata verirse kilit geri alınır.
+  - Bağlı taslak fatura silinirse (`deleteInvoice`) bağlantı ve kilit temizlenir; teklif yeniden dönüştürülebilir.
+- UI `/teklifler`:
+  - Huni kartları: açık tutar, kazanma oranı, kabul edilen, toplam. Durum sekmeleri ve "Yeni Teklif" diyaloğu (kalem, iskonto, KDV, döviz + kur, proje).
+  - `/teklifler/[id]`: A4 yazdırılabilir teklif (`ProposalDocument`: imza alanları, yazıyla tutar) ile Gönderildi / Kabul / Ret / **Tek Tıkla Faturaya Dönüştür** / Yazdır / Sil.
+  - VIEWER salt okunur; yalnızca önizleme ve yazdırma görür.
+- Fatura detayında "Bağlantılar" kartı proje ve kaynak teklifi gösterir.
+
+**V3-2 · Proje & iş kârlılığı** — `/api/v1/projects` (GET → `{ items, summary }`, POST), `/:id` (GET kırılımlı, PATCH `{status}`, DELETE)
+- `lib/projects/profitability` (saf):
+  - Gelir: onaylı satış faturalarının KDV hariç matrahı, `(subtotal − discountTotal) × kur`.
+  - Maliyet: onaylı alış faturalarının matrahı + giderlerin neti (KKEG dahil).
+  - Taslak, iptal ve proforma faturalar ile iptal giderler hesaba katılmaz; taslak sayısı ayrıca bildirilir.
+  - Kâr marjı = net kâr / gelir (1 ondalık); gelir yoksa null.
+  - Bütçe gerçekleşmesi = maliyet / bütçe; aşım işaretlenir. Döviz bütçe güncel TCMB satış kuruyla TL'ye çevrilir.
+- Bağlantı: fatura ve gider formlarında opsiyonel "Proje" seçimi var (`projectId`, `resolveProjectId` ile şirket kontrolü yapılır).
+  - Proje sayfasındaki kısayollar `/satislar/yeni?proje=` adresini açar, gider diyaloğu da proje seçili gelir.
+  - Proje silinince belgeler kalır, yalnızca bağlantı kalkar.
+- UI `/projeler`: özet kartları ve proje kartları (gelir/maliyet/net kâr, marj, bütçe çubuğu). `/projeler/[id]`: satış, alış ve gider kırılımı, teklifler, durum değişikliği.
+
+**V3-3 · Evrak & sözleşme kasası** — `/api/v1/documents` (GET `?category=&durum=yaklasan|dolmus`, POST multipart `file` veya JSON `fileUrl` https), `/:id` (GET, DELETE), `/:id/file` (yetki kontrollü dosya)
+- Kategoriler: Kuruluş evrakı, Vergi levhası, İmza sirküleri, Müşteri sözleşmesi, Kira kontratı, Diğer.
+- Dosyalar: `lib/storage.saveStoredFile` (`storage/documents/<şirket>/`), içerik imzasıyla JPG/PNG/WEBP/PDF, en fazla 10 MB.
+  - `/api` proxy'den geçmediği için yükleme doğrudan route handler'a yapılır; server action sınırı (6 MB) uygulanmaz.
+  - Kayıt silinince dosya da silinir.
+- `lib/documents/expiry`: bitiş günü dahil geçerlidir. ≤30 gün kalmışsa `EXPIRING`, geçmişse `EXPIRED`; son 30 günde dolanlar da bildirimde kalır.
+- **Hatırlatma entegrasyonu:**
+  - `getExpiringDocuments` → bildirim zilinde `kind: "DOCUMENT"` (≤7 gün veya dolmuşsa kritik), `/evrak-kasasi?durum=yaklasan` bağlantısıyla.
+  - YERNEX AI canlı bağlamına süresi dolacak evrak listesi ve açık teklif / kazanma oranı satırları eklendi (§11.4).
+- UI `/evrak-kasasi`: istatistik kartları, durum sekmeleri, kategori filtresi, bitiş rozetleri (ikon + metin), "Evrak Yükle" diyaloğu (dosya veya https bağlantısı); VIEWER yükleyemez ve silemez.
+
 ---
 
 ## 12. Yol Haritası
@@ -419,5 +464,7 @@ Migration: `20261206150000_v21_recurring_invoices_bank_import` (yalnızca ekleme
 - [x] Çevrimdışı AI anahtarı (`YERNEX_AI_OFFLINE`) ve demo betikleri — §11.4, §11.5
 - [x] **V2.1 Faz A:** Pazar & Rakip Analizi, Finansal Risk Raporları — §11.6
 - [x] **V2.1 Faz B:** AI Vision fiş okuma, banka ekstresi içe aktarma + eşleştirme, tekrarlayan faturalar — §11.7
+- [x] **V3.0 Faz 1:** CRM teklifleri (tek tıkla faturaya dönüşüm), proje kârlılığı, evrak & sözleşme kasası — §11.8
+- [ ] V3.0 sonraki fazlar: mevcut fatura/giderleri sonradan projeye bağlama, teklif revizyonu / e-posta ile gönderim
 - [ ] Kod imzalama sertifikası (SmartScreen uyarısı) ve otomatik güncelleme (electron-updater)
 - [ ] Üretim: fiş deposunu Supabase Storage/S3'e taşıma, GİB e-Fatura entegratörü

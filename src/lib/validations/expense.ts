@@ -22,6 +22,8 @@ export const expenseSchema = z
   .object({
     categoryId: z.string({ error: "Kategori seçin" }).min(1, "Kategori seçin"),
     contactId: z.preprocess(emptyToUndefined, z.string().optional()).transform((v) => v ?? null),
+    /** V3 · opsiyonel proje bağlantısı (proje kârlılığı) */
+    projectId: z.preprocess(emptyToUndefined, z.string().max(40).optional()).transform((v) => v ?? null),
     documentNumber: optionalText(50),
     expenseDate: z.preprocess((v) => v || todayIstanbul(), dateOnlySchema),
     dueDate: z.preprocess(emptyToUndefined, dateOnlySchema.optional()).transform((v) => v ?? null),

@@ -8,6 +8,7 @@ import { getActor } from "@/lib/active-company";
 import { todayIstanbul } from "@/lib/validations/common";
 import { listContactOptions } from "@/services/contact.service";
 import { getTcmbRates } from "@/services/exchange-rate.service";
+import { listProjectOptions } from "@/services/project.service";
 
 export const metadata: Metadata = { title: "Yeni Fatura" };
 
@@ -17,9 +18,10 @@ export default async function NewInvoicePage({ searchParams }: PageProps<"/satis
   const actor = await getActor();
   if (actor.role === "VIEWER") redirect("/satislar");
 
-  const [contacts, fx] = await Promise.all([
+  const [contacts, fx, projects] = await Promise.all([
     listContactOptions(actor, isPurchase ? "TEDARIKCI" : "MUSTERI"),
     getTcmbRates(),
+    listProjectOptions(actor),
   ]);
 
   return (
@@ -44,6 +46,8 @@ export default async function NewInvoicePage({ searchParams }: PageProps<"/satis
         contacts={contacts}
         rates={fx.rates}
         today={todayIstanbul()}
+        projects={projects}
+        initialProjectId={typeof sp.proje === "string" ? sp.proje : undefined}
       />
     </>
   );

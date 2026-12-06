@@ -72,3 +72,33 @@ export function DueBadge({ dueInDays }: { dueInDays: number | null }) {
 export function KkegBadge() {
   return <Pill tone="danger">KKEG</Pill>;
 }
+
+// -----------------------------------------------------------------------------
+// V3 · Teklif, proje ve evrak rozetleri
+// -----------------------------------------------------------------------------
+
+const PROPOSAL_TONE = { DRAFT: "neutral", SENT: "info", ACCEPTED: "success", REJECTED: "danger", EXPIRED: "warn" } as const;
+const PROPOSAL_LABEL = { DRAFT: "Taslak", SENT: "Gönderildi", ACCEPTED: "Kabul edildi", REJECTED: "Reddedildi", EXPIRED: "Süresi doldu" } as const;
+
+export function ProposalStatusBadge({ status }: { status: keyof typeof PROPOSAL_TONE }) {
+  return <Pill tone={PROPOSAL_TONE[status]}>{PROPOSAL_LABEL[status]}</Pill>;
+}
+
+const PROJECT_TONE = { PLANNING: "neutral", ACTIVE: "info", ON_HOLD: "warn", COMPLETED: "success" } as const;
+const PROJECT_LABEL = { PLANNING: "Planlama", ACTIVE: "Devam ediyor", ON_HOLD: "Beklemede", COMPLETED: "Tamamlandı" } as const;
+
+export function ProjectStatusBadge({ status }: { status: keyof typeof PROJECT_TONE }) {
+  return <Pill tone={PROJECT_TONE[status]}>{PROJECT_LABEL[status]}</Pill>;
+}
+
+/** Evrak bitiş durumu: ikon + metin (yalnız renge dayanmaz). */
+export function ExpiryBadge({ state, label }: { state: "NONE" | "VALID" | "EXPIRING" | "EXPIRED"; label: string }) {
+  if (state === "NONE") return <Pill tone="neutral">Süresiz</Pill>;
+  if (state === "VALID") return <Pill tone="success">{label}</Pill>;
+  return (
+    <Pill tone={state === "EXPIRED" ? "danger" : "warn"}>
+      {state === "EXPIRED" ? <AlertTriangleIcon className="size-3" /> : <ClockIcon className="size-3" />}
+      {label}
+    </Pill>
+  );
+}

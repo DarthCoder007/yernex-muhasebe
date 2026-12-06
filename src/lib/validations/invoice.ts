@@ -124,6 +124,8 @@ export const invoiceSchema = z
     exchangeRate: optionalRateSchema,
     stopajRate: percentSchema("Stopaj oranı"),
     notes: optionalText(1000),
+    /** V3 · opsiyonel proje bağlantısı (proje kârlılığı) */
+    projectId: z.preprocess(emptyToUndefined, z.string().max(40).optional()).transform((v) => v ?? null),
     items: z.array(invoiceLineSchema, { error: "En az bir satır ekleyin" }).min(1, "En az bir satır ekleyin").max(200),
   })
   .superRefine((d, ctx) => {
