@@ -220,8 +220,8 @@ components/
 |---|---|
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint (next config) |
-| `npm test` | Vitest — 155 unit test |
-| `npm run test:e2e` | 352 kontrol (step3: 53 · step4: 92 · step5: 55 · step6: 58 · step7: 78 · step8: 16 sihirbaz gezinmesi / çıkış); `localhost:3123`'te çalışan sunucu gerektirir (`E2E_BASE_URL` ile değişir), kendi `e2e-…@test.invalid` verisini temizler (`E2E_KEEP=1` hariç). Supabase (Tokyo) gecikmesiyle ~10+ dk sürer; sunucuyu `YERNEX_AI_OFFLINE=1` ile başlatmak AI kredisi harcamaz |
+| `npm test` | Vitest — 194 unit test |
+| `npm run test:e2e` | 397 kontrol (step3: 53 · step4: 92 · step5: 55 · step6: 58 · step7: 78 · step8: 16 sihirbaz gezinmesi / çıkış · step9: 45 pazar analizi + risk raporları); `localhost:3123`'te çalışan sunucu gerektirir (`E2E_BASE_URL` ile değişir), kendi `e2e-…@test.invalid` verisini temizler (`E2E_KEEP=1` hariç). Supabase (Tokyo) gecikmesiyle ~10+ dk sürer; sunucuyu `YERNEX_AI_OFFLINE=1` ile başlatmak AI kredisi harcamaz |
 | `npm run build` | üretim derlemesi (uyarısız) |
 
 ## 9. Ortam Değişkenleri
@@ -329,6 +329,24 @@ Tür meta verisi ve varsayılan gider kategorileri `lib/company-types.ts`'te; do
 | `npm run demo:seed` | Uygulamanın kendi API'si üzerinden 1 demo kullanıcı, 1 Limited Şirket, 3 cari, 2 satış faturası, 2 gider oluşturur. Önce eski demo verisini siler. Adres: `DEMO_BASE_URL` |
 | `npm run demo:clean` | Yalnızca `demo-test@yernex-demo.invalid` kullanıcısının üyesi olduğu **ve** adı `DEMO-` ile başlayan şirketleri, ardından demo kullanıcıyı siler |
 
+### 11.6 V2.1 Faz A · Strateji & Karar Destek
+Menüde ayrı çerçeveli grup (`NAV_STRATEGY`, "Yeni" rozeti). Migration: `20261206120000_v21_market_analysis_risk_reports` (yalnızca ekleme).
+
+**Pazar & Rakip Analizi (`/pazar-analizi`)**
+- Model `MarketAnalysis` (`competitorsJson`, `pricingSummary` = `{summary, pricing}`, `strategicAdvice`, `sourcesJson`, `mode`).
+- `lib/market/market-analysis.ts` (saf): zod şemaları, sektör tespiti (6 profil + GENERAL), `buildTemplateAnalysis`, `normalizeAnalysis` (≤ 8 rakip, tam 3 strateji, sıralı fiyat bantları, `safeUrl`).
+- `services/ai-strategy.ts`: Claude `messages.parse` + `web_search_20260209` (TR konumu, `pause_turn` devamı, 400'de aramasız tekrar). Hata veya retde `null` → şablon.
+- Mod: `AI_WEB` / `AI` / `TEMPLATE`. Şablon rakipleri "Örnek Rakip A–D", web adresi yok, uyarı metniyle gösterilir.
+- `market-analysis.service`: şirket başına 24 saatte 20 analiz (`RATE_LIMITED` → 429). API: `GET/POST /api/v1/market-analysis`, `GET /api/v1/market-analysis/:id`.
+
+**Risk Raporları (`/risk-raporlari`)**
+- Model `RiskReport` (`WEEKLY`/`MONTHLY`, `periodLabel` = ISO hafta `2026-W49` / `2026-12`, benzersiz şirket+tür+dönem → upsert).
+- `lib/risk/risk-engine.ts` (saf, deterministik): ağırlıklar nakit ömrü %35 · tahsilat gecikmesi %25 · 15 günlük vergi/net nakit %20 · KKEG + gider sapması %20.
+- Seviye: <25 LOW · <50 MEDIUM · <75 HIGH · ≥75 CRITICAL; tek bileşen ≥ 90 → en az HIGH.
+- Tavsiyeler rakamlıdır (6 aylık runway için ek nakit, yakım azaltımı, %25 altı tahsilat hedefi, vergi karşılığı/açığı, KKEG ek vergisi) ve önem → puan sırasıyla numaralanır.
+- `risk-report.service` girdileri nakit tahmini, satış faturası istatistikleri, vergi takvimi ve kâr raporundan toplar. Sayfa açılışında dönemin raporu yoksa üretilir (VIEWER / denetim modu hariç). AI yorumu isteğe bağlıdır.
+- CRITICAL rapor (son 35 gün) bildirim ziline `RISK` türünde düşer. API: `GET/POST /api/v1/risk-reports`.
+
 ---
 
 ## 12. Yol Haritası
@@ -337,5 +355,6 @@ Tür meta verisi ve varsayılan gider kategorileri `lib/company-types.ts`'te; do
 - [x] Adım 8: Electron masaüstü (hibrit: gömülü / uzak) — §10.6
 - [x] **V2.0:** 4 şirket türü, Üstün Göz (`/admin`), vergi takvimi + bildirimler, YERNEX AI canlı bağlamı, framer-motion — §11
 - [x] Çevrimdışı AI anahtarı (`YERNEX_AI_OFFLINE`) ve demo betikleri — §11.4, §11.5
+- [x] **V2.1 Faz A:** Pazar & Rakip Analizi, Finansal Risk Raporları — §11.6
 - [ ] Kod imzalama sertifikası (SmartScreen uyarısı) ve otomatik güncelleme (electron-updater)
 - [ ] Üretim: fiş deposunu Supabase Storage/S3'e taşıma, GİB e-Fatura entegratörü

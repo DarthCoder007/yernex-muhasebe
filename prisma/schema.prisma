@@ -147,6 +147,65 @@ model Company {
   transactions      Transaction[]
   partners          CompanyPartner[]
   taxObligations    TaxObligationStatus[]
+  marketAnalyses    MarketAnalysis[]
+  riskReports       RiskReport[]
+}
+
+// -----------------------------------------------------------------------------
+// V2.1 — Karar destek: Pazar & Rakip Analizi, Finansal Risk Raporları
+// -----------------------------------------------------------------------------
+
+enum RiskPeriodType {
+  WEEKLY
+  MONTHLY
+}
+
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+/// Pazar & rakip analizi (Claude + web arama veya çevrimdışı şablon).
+model MarketAnalysis {
+  id              String   @id @default(cuid())
+  companyId       String
+  sectorOrService String // Kullanıcının tarif ettiği hizmet / ürün
+  targetRegion    String   @default("Türkiye")
+  competitorsJson Json // Rakip kartları: ad, web/konum, hizmetler, fiyat modeli/aralığı, güçlü/zayıf yön
+  pricingSummary  Json // Fiyat bandı: minimum · ortalama · premium + konumlandırma özeti
+  strategicAdvice Json // YERNEX strateji tavsiyesi: 3 somut aksiyon
+  sourcesJson     Json? // Web aramasında kullanılan kaynaklar (başlık + URL)
+  mode            String // AI_WEB | AI | TEMPLATE
+  createdById     String?
+  createdAt       DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, createdAt])
+}
+
+/// Haftalık / aylık finansal risk raporu (deterministik puanlama + tavsiye reçetesi).
+model RiskReport {
+  id                  String         @id @default(cuid())
+  companyId           String
+  periodType          RiskPeriodType
+  periodLabel         String // "2026-W49" · "2026-12"
+  riskScore           Int // 0 = çok sağlıklı · 100 = kritik risk
+  riskLevel           RiskLevel
+  metricsJson         Json // Ham metrikler + bileşen puanları (nakit, tahsilat, vergi, gider)
+  findingsJson        Json // Tespit edilen sıkıntılı durumlar
+  recommendationsJson Json // Önceliklendirilmiş finansal kurtarma tavsiyeleri (+ isteğe bağlı AI yorumu)
+  createdById         String?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  /// Dönem başına tek rapor; "Yeni Rapor Oluştur" aynı dönemi günceller.
+  @@unique([companyId, periodType, periodLabel])
+  @@index([companyId, createdAt])
 }
 
 /// Ortaklar (Ltd./A.Ş./Ortaklık) ve A.Ş. yönetim kurulu üyeleri.

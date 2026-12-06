@@ -7,6 +7,8 @@ import {
   LayoutDashboardIcon,
   ReceiptIcon,
   SettingsIcon,
+  ShieldAlertIcon,
+  TelescopeIcon,
   UsersIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -21,6 +23,13 @@ export const NAV_MAIN: NavItem[] = [
   { href: "/kasa-banka", label: "Kasa & Banka", icon: LandmarkIcon },
   { href: "/raporlar", label: "Mali Müşavir Raporları", icon: ClipboardListIcon },
   { href: "/vergi-takvimi", label: "Vergi Takvimi", icon: CalendarClockIcon },
+];
+
+/** V2.1 karar destek modülleri — menüde muhasebe modüllerinden ayrı bir grup olarak gösterilir. */
+export const NAV_STRATEGY_TITLE = "Strateji & Karar Destek";
+export const NAV_STRATEGY: NavItem[] = [
+  { href: "/pazar-analizi", label: "Pazar Analizi", icon: TelescopeIcon },
+  { href: "/risk-raporlari", label: "Risk Raporları", icon: ShieldAlertIcon },
 ];
 
 export const NAV_FOOTER: NavItem[] = [{ href: "/ayarlar", label: "Ayarlar", icon: SettingsIcon }];

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { BellIcon, CalendarClockIcon, FileWarningIcon } from "lucide-react";
+import { BellIcon, CalendarClockIcon, FileWarningIcon, ShieldAlertIcon } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -115,7 +115,7 @@ export function NotificationBell() {
         ) : (
           <DropdownMenuGroup>
             {items.map((n) => {
-              const Icon = n.kind === "TAX" ? CalendarClockIcon : FileWarningIcon;
+              const Icon = n.kind === "TAX" ? CalendarClockIcon : n.kind === "RISK" ? ShieldAlertIcon : FileWarningIcon;
               return (
                 <DropdownMenuItem key={n.id} onClick={() => router.push(n.href)} className="items-start gap-2.5 py-2">
                   <Icon className={cn("mt-0.5", n.severity === "critical" ? "text-amber-600 dark:text-amber-400" : "text-emerald-600 dark:text-emerald-400")} />

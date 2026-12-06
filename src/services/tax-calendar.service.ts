@@ -225,7 +225,7 @@ export async function setTaxObligationStatus(actor: Actor, input: unknown) {
 
 export type AppNotification = {
   id: string;
-  kind: "TAX" | "INVOICE";
+  kind: "TAX" | "INVOICE" | "RISK";
   severity: "critical" | "warning";
   title: string;
   detail: string;
@@ -234,9 +234,36 @@ export type AppNotification = {
   href: string;
 };
 
-/** 7 gün içinde yaklaşan / geciken vergi kalemleri + vadesi geçmiş alacaklar. */
+/**
+ * Kritik finansal risk: en son güncellenen risk raporu (son 35 gün) CRITICAL ise.
+ * Sonraki rapor iyileşirse uyarı kendiliğinden kalkar.
+ */
+async function getCriticalRiskNotification(companyId: string): Promise<AppNotification | null> {
+  const latest = await prisma.riskReport.findFirst({
+    where: { companyId, updatedAt: { gte: new Date(Date.now() - 35 * 86_400_000) } },
+    orderBy: { updatedAt: "desc" },
+    select: { id: true, periodType: true, periodLabel: true, riskScore: true, riskLevel: true, updatedAt: true },
+  });
+  if (!latest || latest.riskLevel !== "CRITICAL") return null;
+  return {
+    id: `risk:${latest.id}`,
+    kind: "RISK",
+    severity: "critical",
+    title: `Kritik finansal risk · skor ${latest.riskScore}/100`,
+    detail: `${latest.periodType === "WEEKLY" ? "Haftalık" : "Aylık"} rapor (${latest.periodLabel}) — tavsiye reçetesini inceleyin`,
+    dueDate: null,
+    daysLeft: null,
+    href: `/risk-raporlari?donem=${latest.periodType === "WEEKLY" ? "haftalik" : "aylik"}`,
+  };
+}
+
+/** 7 gün içinde yaklaşan / geciken vergi kalemleri + vadesi geçmiş alacaklar + kritik risk raporu. */
 export async function getNotifications(actor: Actor): Promise<{ count: number; items: AppNotification[] }> {
-  const [cal, overdue] = await Promise.all([getTaxCalendar(actor, { days: 7, pastDays: 30 }), getOverdueReceivables(actor, 5)]);
+  const [cal, overdue, risk] = await Promise.all([
+    getTaxCalendar(actor, { days: 7, pastDays: 30 }),
+    getOverdueReceivables(actor, 5),
+    getCriticalRiskNotification(actor.companyId),
+  ]);
   const tax: AppNotification[] = cal.items
     // Devreden KDV'de ödeme yoktur ama beyanname yine verilmelidir → tüm tamamlanmamış kalemler.
     .filter((i) => i.status !== "DONE" && i.daysLeft <= 7)
@@ -260,6 +287,6 @@ export async function getNotifications(actor: Actor): Promise<{ count: number; i
     daysLeft: -o.overdueDays,
     href: `/satislar/${o.id}`,
   }));
-  const items = [...tax, ...inv];
-  return { count: tax.length + overdue.count, items };
+  const items = [...(risk ? [risk] : []), ...tax, ...inv];
+  return { count: (risk ? 1 : 0) + tax.length + overdue.count, items };
 }

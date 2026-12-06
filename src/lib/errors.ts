@@ -3,7 +3,8 @@ export type ServiceErrorCode =
   | "UNAUTHORIZED"
   | "FORBIDDEN"
   | "NOT_FOUND"
-  | "CONFLICT";
+  | "CONFLICT"
+  | "RATE_LIMITED";
 
 const STATUS: Record<ServiceErrorCode, number> = {
   VALIDATION: 422,
@@ -11,6 +12,7 @@ const STATUS: Record<ServiceErrorCode, number> = {
   FORBIDDEN: 403,
   NOT_FOUND: 404,
   CONFLICT: 409,
+  RATE_LIMITED: 429,
 };
 
 /**
