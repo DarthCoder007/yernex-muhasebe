@@ -17,6 +17,7 @@ import { getCompanyInsights } from "@/services/company-insights.service";
 import { getTaxCalendar } from "@/services/tax-calendar.service";
 import { CompanyInsightsCard } from "@/components/tax/company-insights-card";
 import { DaysLeftBadge } from "@/components/tax/tax-calendar-list";
+import { RecurringAutoRun } from "@/components/invoices/recurring-auto-run";
 
 export const metadata: Metadata = { title: "Genel Bakış" };
 
@@ -32,6 +33,7 @@ export default async function OverviewPage() {
       <PageHeader title={`Merhaba, ${user.name.split(" ")[0]}`} description={`${activeCompany.name} için finansal özet`} />
 
       <div className="space-y-6">
+        {actor.role !== "VIEWER" && <RecurringAutoRun />}
         <StaggerGroup className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Kpi
             index={0}

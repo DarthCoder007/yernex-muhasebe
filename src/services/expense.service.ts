@@ -9,7 +9,7 @@ import { paymentSchema } from "@/lib/validations/invoice";
 import { calculateExpense } from "./tax-engine";
 import { authorize, parseOrThrow, type Actor } from "./context";
 import { getTcmbRates } from "./exchange-rate.service";
-import { recordPaymentTx, reversePaymentTx, TX_OPTIONS } from "./transaction.service";
+import { recordPaymentTx, reversePaymentTx, TX_OPTIONS, type DocumentPaymentParams } from "./transaction.service";
 
 export type ExpenseCategoryDTO = { id: string; name: string; isKkegDefault: boolean };
 
@@ -261,40 +261,56 @@ export async function addExpensePayment(actor: Actor, id: string, input: unknown
   const p = parseOrThrow(paymentSchema, input);
   const fx = await getTcmbRates();
 
-  return prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT 1 FROM "Expense" WHERE "id" = ${id} AND "companyId" = ${actor.companyId} FOR UPDATE`;
-    const e = await tx.expense.findFirst({ where: { id, companyId: actor.companyId } });
-    if (!e) throw new ServiceError("NOT_FOUND", "Gider bulunamadı.");
-    if (e.status === "IPTAL") throw new ServiceError("CONFLICT", "İptal edilmiş gidere ödeme girilemez.");
-    if (e.status === "ODENDI") throw new ServiceError("CONFLICT", "Gider zaten tamamen ödenmiş.");
+  return prisma.$transaction(
+    (tx) =>
+      payExpenseTx(tx, actor.companyId, id, {
+        accountId: p.accountId,
+        amount: new Decimal(p.amount),
+        accountAmount: p.accountAmount ? new Decimal(p.accountAmount) : null,
+        transactionDate: p.transactionDate,
+        description: p.description,
+        referenceNo: p.referenceNo,
+        rates: fx.rates,
+      }),
+    TX_OPTIONS,
+  );
+}
 
-    const amount = new Decimal(p.amount);
-    const remaining = toDecimal(e.payableAmount).minus(toDecimal(e.paidAmount));
-    if (amount.gt(remaining)) {
-      throw new ServiceError("VALIDATION", `Tutar kalan borcu (${remaining.toFixed(2)} ${e.currency}) aşamaz.`, {
-        amount: [`En fazla ${remaining.toFixed(2)} ${e.currency}`],
-      });
-    }
+/** Verilen DB transaction'ında gidere ödeme işler (satır kilidi + kalan kontrolü). Banka içe aktarımı da kullanır. */
+export async function payExpenseTx(tx: Prisma.TransactionClient, companyId: string, id: string, p: DocumentPaymentParams) {
+  await tx.$queryRaw`SELECT 1 FROM "Expense" WHERE "id" = ${id} AND "companyId" = ${companyId} FOR UPDATE`;
+  const e = await tx.expense.findFirst({ where: { id, companyId } });
+  if (!e) throw new ServiceError("NOT_FOUND", "Gider bulunamadı.");
+  if (e.status === "IPTAL") throw new ServiceError("CONFLICT", "İptal edilmiş gidere ödeme girilemez.");
+  if (e.status === "ODENDI") throw new ServiceError("CONFLICT", "Gider zaten tamamen ödenmiş.");
 
-    const transaction = await recordPaymentTx(tx, {
-      companyId: actor.companyId,
-      type: "ODEME",
-      accountId: p.accountId,
-      contactId: e.contactId,
-      documentCurrency: e.currency,
-      amount,
-      accountAmount: p.accountAmount ? new Decimal(p.accountAmount) : null,
-      transactionDate: p.transactionDate,
-      description: p.description ?? e.description ?? "Gider ödemesi",
-      referenceNo: p.referenceNo,
-      allocation: { expenseId: e.id },
-      rates: fx.rates,
+  const amount = p.amount;
+  const remaining = toDecimal(e.payableAmount).minus(toDecimal(e.paidAmount));
+  if (amount.gt(remaining)) {
+    throw new ServiceError("VALIDATION", `Tutar kalan borcu (${remaining.toFixed(2)} ${e.currency}) aşamaz.`, {
+      amount: [`En fazla ${remaining.toFixed(2)} ${e.currency}`],
     });
-    const paid = toDecimal(e.paidAmount).plus(amount);
-    const status = paid.gte(toDecimal(e.payableAmount)) ? "ODENDI" : "KISMI_ODENDI";
-    await tx.expense.update({ where: { id: e.id }, data: { paidAmount: paid.toFixed(2), status } });
-    return { transaction, expense: { id: e.id, status, paidAmount: paid.toFixed(2), remaining: round2(toDecimal(e.payableAmount).minus(paid)).toFixed(2) } };
-  }, TX_OPTIONS);
+  }
+
+  const transaction = await recordPaymentTx(tx, {
+    companyId,
+    type: "ODEME",
+    accountId: p.accountId,
+    contactId: e.contactId,
+    documentCurrency: e.currency,
+    amount,
+    accountAmount: p.accountAmount,
+    transactionDate: p.transactionDate,
+    description: p.description ?? e.description ?? "Gider ödemesi",
+    referenceNo: p.referenceNo,
+    allocation: { expenseId: e.id },
+    rates: p.rates,
+    importHash: p.importHash,
+  });
+  const paid = toDecimal(e.paidAmount).plus(amount);
+  const status = paid.gte(toDecimal(e.payableAmount)) ? "ODENDI" : "KISMI_ODENDI";
+  await tx.expense.update({ where: { id: e.id }, data: { paidAmount: paid.toFixed(2), status } });
+  return { transaction, expense: { id: e.id, status, paidAmount: paid.toFixed(2), remaining: round2(toDecimal(e.payableAmount).minus(paid)).toFixed(2) } };
 }
 
 // -----------------------------------------------------------------------------

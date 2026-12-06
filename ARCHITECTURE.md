@@ -220,8 +220,8 @@ components/
 |---|---|
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint (next config) |
-| `npm test` | Vitest — 194 unit test |
-| `npm run test:e2e` | 397 kontrol (step3: 53 · step4: 92 · step5: 55 · step6: 58 · step7: 78 · step8: 16 sihirbaz gezinmesi / çıkış · step9: 45 pazar analizi + risk raporları); `localhost:3123`'te çalışan sunucu gerektirir (`E2E_BASE_URL` ile değişir), kendi `e2e-…@test.invalid` verisini temizler (`E2E_KEEP=1` hariç). Supabase (Tokyo) gecikmesiyle ~10+ dk sürer; sunucuyu `YERNEX_AI_OFFLINE=1` ile başlatmak AI kredisi harcamaz |
+| `npm test` | Vitest — 236 unit test |
+| `npm run test:e2e` | 475 kontrol (step3: 53 · step4: 92 · step5: 55 · step6: 58 · step7: 78 · step8: 16 sihirbaz gezinmesi / çıkış · step9: 45 pazar analizi + risk raporları · step10: 78 fiş tarama + ekstre içe aktarma + tekrarlayan fatura); `localhost:3123`'te çalışan sunucu gerektirir (`E2E_BASE_URL` ile değişir), kendi `e2e-…@test.invalid` verisini temizler (`E2E_KEEP=1` hariç). Supabase (Tokyo) gecikmesiyle ~10+ dk sürer; sunucuyu `YERNEX_AI_OFFLINE=1` ile başlatmak AI kredisi harcamaz |
 | `npm run build` | üretim derlemesi (uyarısız) |
 
 ## 9. Ortam Değişkenleri
@@ -347,6 +347,68 @@ Menüde ayrı çerçeveli grup (`NAV_STRATEGY`, "Yeni" rozeti). Migration: `2026
 - `risk-report.service` girdileri nakit tahmini, satış faturası istatistikleri, vergi takvimi ve kâr raporundan toplar. Sayfa açılışında dönemin raporu yoksa üretilir (VIEWER / denetim modu hariç). AI yorumu isteğe bağlıdır.
 - CRITICAL rapor (son 35 gün) bildirim ziline `RISK` türünde düşer. API: `GET/POST /api/v1/risk-reports`.
 
+### 11.7 V2.1 Faz B · Operasyonel otomasyon
+Migration: `20261206150000_v21_recurring_invoices_bank_import` (yalnızca ekleme: `RecurringInvoice` + `RecurringFrequency`, `Transaction.importHash` + `@@unique([accountId, importHash])`).
+Ödeme çekirdeği: `payInvoiceTx` / `payExpenseTx` (fatura/gider servislerinden ayrıştırıldı, davranış aynı) ve `recordPaymentTx({ importHash })`; ekstre içe aktarma da aynı yolu kullanır.
+
+**B1 · AI Vision fiş / fatura okuma** — `POST /api/v1/expenses/scan-receipt` (multipart `file`)
+- `receipt-ocr.service` → `ai-vision.extractReceiptWithClaude`: görsel `image`, PDF `document` bloğu; `messages.parse` + `receiptExtractionSchema`.
+- Dosya türü içerikten belirlenir (`sniffReceiptType`); 5 MB sınırı var; dosya saklanmaz.
+- `lib/receipt/receipt-parse.normalizeReceipt` (saf) şu doğrulamaları yapar:
+  - VKN/TCKN sağlaması ve tarih aralığı.
+  - KDV oranını %0/1/10/20'ye oturtur; geçersiz orana tutarlardan karar verir.
+  - Eksik net/KDV/toplamı türetir; tutarsızlıkta uyarı verir ve güveni düşürür.
+  - Kategoriyi önce adla, sonra anahtar kelimeyle eşler; KKEG ipucu çıkarır.
+  - Tedarikçiyi VKN veya unvana göre bulur.
+- `llmEnabled()` değilse `status: "UNAVAILABLE"` ve düzenli bir mesaj döner; form elle doldurulur.
+- Şirket başına saatte 60 tarama sınırı vardır; süreç içinde tutulur.
+- UI: gider modalındaki `ReceiptScanner` tıkla veya sürükle-bırak ile çalışır. Alanları doldurur; taranan dosya, elle başka ek seçilmediyse fiş eki olarak gönderilir. VIEWER'da modal yoktur.
+
+**B2 · Banka ekstresi içe aktarma** — `POST /api/v1/accounts/:id/import-statement`
+- İki adımlı ve durumsuzdur:
+  - multipart `file` (+ isteğe bağlı `mapping`) → önizleme; veritabanına yazmaz.
+  - JSON `{ rows }` → onay.
+- Desteklenen biçimler: `.xlsx` (exceljs, en çok satırlı sayfa) ve `.csv` (UTF-8 / Windows-1254, `;` `,` `	` `|` otomatik).
+- Desteklenmeyenler: eski `.xls` ve PDF ekstre; bunlarda 422 ile birlikte yönlendirme mesajı döner.
+- `lib/bank/statement-parser` (saf):
+  - İlk 40 satırda başlık arar; Türkçe başlık sözlüğü (Tarih/İşlem Tarihi, Açıklama, Tutar, Borç/Alacak, Bakiye, Dekont No) kullanır.
+  - Tutar biçimleri: TR/EN sayı, `( )`, sonda `-`, B/A ekleri, Excel Date veya seri numarası.
+  - Banka adını tanır; devreden ve toplam satırlarını gerekçesiyle atlar.
+  - Kullanıcı başlık satırını, sütun eşlemesini ve işaret ters çevirmeyi değiştirebilir.
+- **Mükerrer koruması:**
+  - `importHash = sha256(hesap | tarih | tutar | referans-veya-normalize-açıklama | #tekrar)` olarak hesaplanır.
+  - Aynı dosya tekrar yüklenirse satırlar "Zaten içe aktarılmış" görünür.
+  - Onay hash'leri sunucuda yeniden hesaplar; DB benzersiz kısıtı çift kaydı engeller.
+  - Aynı gün ve aynı tutarda elle girilmiş hareket varsa satır "olası çift kayıt" diye işaretlenir.
+- **Öneriler:**
+  - Puanlama: tutar = kalan (60), belge no açıklamada (40), unvanın ayırt edici kelimeleri (35/25/15), kısmi ödeme (+10). Eşik 50.
+  - Giriş hareketleri açık satış faturalarıyla, çıkış hareketleri açık alış faturaları ve ödenmemiş giderlerle eşleşir; eşleşme yoksa kategori tahmini yapılır.
+- Satır aksiyonları:
+  - `INVOICE` / `EXPENSE` → `payInvoiceTx` / `payExpenseTx`.
+  - `NEW_EXPENSE` → peşin ödenmiş gider. Net = tutar / (1 + KDV) olarak hesaplanır, kuruş farkı olmaz. Varsayılan KDV %0'dır (belgesiz harcamada KDV indirilmez).
+  - `SKIP`.
+- Her satır kendi transaction'ında işlenir; satır hatası diğer satırları etkilemez.
+- UI: `/kasa-banka`'da banka, kart ve POS kartlarında "Ekstre İçe Aktar" (`ImportStatementDialog`) bulunur.
+
+**B3 · Tekrarlayan faturalar** — `/api/v1/recurring-invoices` (GET/POST), `/:id` (GET/PATCH `{isActive}`/DELETE), `/:id/generate` (POST, "Şimdi Üret"), `/run` (POST)
+- Model `RecurringInvoice`:
+  - `direction`: mevcut `InvoiceDirection` (SATIS/ALIS) kullanılır; API `SALE`/`PURCHASE` da kabul eder.
+  - `anchorDay` = kesim günü.
+  - `itemsJson` = `invoiceLineSchema` girdileri.
+  - Diğer alanlar: `dueDays`, `autoApprove`, `endDate`, `generatedCount`, `lastInvoiceId`.
+- `lib/recurring/schedule` (saf):
+  - `advanceRunDate`: kesim günü korunur, kısa ayda ay sonuna kayar (31 Oca → 28 Şub → 31 Mar).
+  - `dueRuns`: kaçırılan dönemleri bulur, tek seferde en fazla 12.
+  - `resumeRunDate`: duraklatmadan dönüşte geçmiş dönemler üretilmez.
+  - Alış faturası için deterministik belge no: `TK` + YYYYMMDD + şablon kimliği.
+- Üretim (`recurring-invoice.service`):
+  - Dönem `nextRunDate` üzerinde koşullu güncellemeyle (compare-and-set) sahiplenilir, ardından `createInvoice` çağrılır; `autoApprove` ise `updateInvoiceStatus` da çağrılır.
+  - Hata olursa `nextRunDate` geri alınır. Eşzamanlı istekler aynı dönemi iki kez üretemez.
+  - Şablon oluşturulurken fatura kuralları önceden doğrulanır: e-Fatura/e-Arşiv uyumu, cari tipi, kalemler.
+- **Açılışta otomatik üretim:** `/satislar` ve Genel Bakış'taki `RecurringAutoRun` (istemci bileşeni) `POST /run` çağırır, bir şey üretilirse sayfayı yeniler; VIEWER'da çalışmaz.
+  - Üretim bilinçli olarak RSC render'ında yapılmaz: Cache Components ön-render'ı `crypto.randomUUID()` gibi çağrılarda askıya alınabilir, veri yazan bir işlem orada yarıda kalabilir.
+- UI: `/satislar?yon=tekrarlayan` sekmesi. Özet kartları, şablon tablosu (sonraki kesim, tutar, durum Aktif/Duraklatıldı/Tamamlandı) ve "Şimdi Üret" / "Duraklat · Devam Et" / "Sil" aksiyonları; ayrıca "Yeni Tekrarlayan Fatura" diyaloğu.
+
 ---
 
 ## 12. Yol Haritası
@@ -356,5 +418,6 @@ Menüde ayrı çerçeveli grup (`NAV_STRATEGY`, "Yeni" rozeti). Migration: `2026
 - [x] **V2.0:** 4 şirket türü, Üstün Göz (`/admin`), vergi takvimi + bildirimler, YERNEX AI canlı bağlamı, framer-motion — §11
 - [x] Çevrimdışı AI anahtarı (`YERNEX_AI_OFFLINE`) ve demo betikleri — §11.4, §11.5
 - [x] **V2.1 Faz A:** Pazar & Rakip Analizi, Finansal Risk Raporları — §11.6
+- [x] **V2.1 Faz B:** AI Vision fiş okuma, banka ekstresi içe aktarma + eşleştirme, tekrarlayan faturalar — §11.7
 - [ ] Kod imzalama sertifikası (SmartScreen uyarısı) ve otomatik güncelleme (electron-updater)
 - [ ] Üretim: fiş deposunu Supabase Storage/S3'e taşıma, GİB e-Fatura entegratörü

@@ -17,7 +17,8 @@ export function ListToolbar({
 }: {
   tabs?: { param: string; options: Option[] };
   filters?: { param: string; label: string; options: Option[] }[];
-  searchPlaceholder: string;
+  /** Verilmezse arama kutusu gösterilmez. */
+  searchPlaceholder?: string;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -94,20 +95,22 @@ export function ListToolbar({
           );
         })}
       </div>
-      <div className="relative w-full max-w-sm">
-        <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={searchPlaceholder}
-          className="h-10 bg-background pr-9 pl-9"
-          aria-label="Ara"
-        />
-        {pending && (
-          <Loader2Icon className="absolute top-1/2 right-3 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />
-        )}
-      </div>
+      {searchPlaceholder && (
+        <div className="relative w-full max-w-sm">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={searchPlaceholder}
+            className="h-10 bg-background pr-9 pl-9"
+            aria-label="Ara"
+          />
+          {pending && (
+            <Loader2Icon className="absolute top-1/2 right-3 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />
+          )}
+        </div>
+      )}
     </div>
   );
 }

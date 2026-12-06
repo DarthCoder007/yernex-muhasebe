@@ -15,7 +15,7 @@ import { calculateInvoice } from "./tax-engine";
 import { authorize, parseOrThrow, type Actor } from "./context";
 import { getCompanyProfile, type CompanyProfile } from "./company.service";
 import { getTcmbRates } from "./exchange-rate.service";
-import { recordPaymentTx, TX_OPTIONS, type TransactionDTO } from "./transaction.service";
+import { recordPaymentTx, TX_OPTIONS, type DocumentPaymentParams, type TransactionDTO } from "./transaction.service";
 
 // -----------------------------------------------------------------------------
 // DTO'lar
@@ -473,46 +473,65 @@ export async function addInvoicePayment(actor: Actor, id: string, input: unknown
   const p = parseOrThrow(paymentSchema, input);
   const fx = await getTcmbRates(); // ağ çağrısı DB transaction'ı dışında
 
-  return prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT 1 FROM "Invoice" WHERE "id" = ${id} AND "companyId" = ${actor.companyId} FOR UPDATE`;
-    const inv = await tx.invoice.findFirst({ where: { id, companyId: actor.companyId } });
-    if (!inv) throw new ServiceError("NOT_FOUND", "Fatura bulunamadı.");
-    if (inv.type === "PROFORMA") throw new ServiceError("VALIDATION", "Proforma faturaya tahsilat/ödeme girilemez.");
-    if (!OPEN_STATUSES.includes(inv.status)) {
-      throw new ServiceError(
-        "CONFLICT",
-        inv.status === "TASLAK" ? "Önce faturayı onaylayın." : inv.status === "ODENDI" ? "Fatura zaten tamamen ödenmiş." : "İptal edilmiş faturaya ödeme girilemez.",
-      );
-    }
+  return prisma.$transaction(
+    (tx) =>
+      payInvoiceTx(tx, actor.companyId, id, {
+        accountId: p.accountId,
+        amount: new Decimal(p.amount),
+        accountAmount: p.accountAmount ? new Decimal(p.accountAmount) : null,
+        transactionDate: p.transactionDate,
+        description: p.description,
+        referenceNo: p.referenceNo,
+        rates: fx.rates,
+      }),
+    TX_OPTIONS,
+  );
+}
 
-    const amount = new Decimal(p.amount);
-    const remaining = toDecimal(inv.payableTotal).minus(toDecimal(inv.paidAmount));
-    if (amount.gt(remaining)) {
-      throw new ServiceError("VALIDATION", `Tutar kalan bakiyeyi (${remaining.toFixed(2)} ${inv.currency}) aşamaz.`, {
-        amount: [`En fazla ${remaining.toFixed(2)} ${inv.currency}`],
-      });
-    }
+/**
+ * Verilen DB transaction'ında faturaya tahsilat/ödeme işler (satır kilidi, durum ve kalan kontrolü,
+ * hareket + dağıtım + bakiye, paidAmount/durum güncellemesi). Banka ekstresi içe aktarımı da kullanır.
+ */
+export async function payInvoiceTx(tx: Prisma.TransactionClient, companyId: string, id: string, p: DocumentPaymentParams) {
+  await tx.$queryRaw`SELECT 1 FROM "Invoice" WHERE "id" = ${id} AND "companyId" = ${companyId} FOR UPDATE`;
+  const inv = await tx.invoice.findFirst({ where: { id, companyId } });
+  if (!inv) throw new ServiceError("NOT_FOUND", "Fatura bulunamadı.");
+  if (inv.type === "PROFORMA") throw new ServiceError("VALIDATION", "Proforma faturaya tahsilat/ödeme girilemez.");
+  if (!OPEN_STATUSES.includes(inv.status)) {
+    throw new ServiceError(
+      "CONFLICT",
+      inv.status === "TASLAK" ? "Önce faturayı onaylayın." : inv.status === "ODENDI" ? "Fatura zaten tamamen ödenmiş." : "İptal edilmiş faturaya ödeme girilemez.",
+    );
+  }
 
-    const isSale = inv.direction === "SATIS";
-    const transaction = await recordPaymentTx(tx, {
-      companyId: actor.companyId,
-      type: isSale ? "TAHSILAT" : "ODEME",
-      accountId: p.accountId,
-      contactId: inv.contactId,
-      documentCurrency: inv.currency,
-      amount,
-      accountAmount: p.accountAmount ? new Decimal(p.accountAmount) : null,
-      transactionDate: p.transactionDate,
-      description: p.description ?? `${inv.invoiceNumber ?? "Fatura"} ${isSale ? "tahsilatı" : "ödemesi"}`,
-      referenceNo: p.referenceNo,
-      allocation: { invoiceId: inv.id },
-      rates: fx.rates,
+  const amount = p.amount;
+  const remaining = toDecimal(inv.payableTotal).minus(toDecimal(inv.paidAmount));
+  if (amount.gt(remaining)) {
+    throw new ServiceError("VALIDATION", `Tutar kalan bakiyeyi (${remaining.toFixed(2)} ${inv.currency}) aşamaz.`, {
+      amount: [`En fazla ${remaining.toFixed(2)} ${inv.currency}`],
     });
+  }
 
-    const paid = toDecimal(inv.paidAmount).plus(amount);
-    const status: InvoiceStatus = paid.gte(toDecimal(inv.payableTotal)) ? "ODENDI" : "KISMI_ODENDI";
-    await tx.invoice.update({ where: { id: inv.id }, data: { paidAmount: paid.toFixed(2), status } });
+  const isSale = inv.direction === "SATIS";
+  const transaction = await recordPaymentTx(tx, {
+    companyId,
+    type: isSale ? "TAHSILAT" : "ODEME",
+    accountId: p.accountId,
+    contactId: inv.contactId,
+    documentCurrency: inv.currency,
+    amount,
+    accountAmount: p.accountAmount,
+    transactionDate: p.transactionDate,
+    description: p.description ?? `${inv.invoiceNumber ?? "Fatura"} ${isSale ? "tahsilatı" : "ödemesi"}`,
+    referenceNo: p.referenceNo,
+    allocation: { invoiceId: inv.id },
+    rates: p.rates,
+    importHash: p.importHash,
+  });
 
-    return { transaction, invoice: { id: inv.id, status, paidAmount: paid.toFixed(2), remaining: toDecimal(inv.payableTotal).minus(paid).toFixed(2) } };
-  }, TX_OPTIONS);
+  const paid = toDecimal(inv.paidAmount).plus(amount);
+  const status: InvoiceStatus = paid.gte(toDecimal(inv.payableTotal)) ? "ODENDI" : "KISMI_ODENDI";
+  await tx.invoice.update({ where: { id: inv.id }, data: { paidAmount: paid.toFixed(2), status } });
+
+  return { transaction, invoice: { id: inv.id, status, paidAmount: paid.toFixed(2), remaining: toDecimal(inv.payableTotal).minus(paid).toFixed(2) } };
 }

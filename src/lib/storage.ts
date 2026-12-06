@@ -26,6 +26,11 @@ const SIGNATURES: { mime: string; ext: string; test: (b: Buffer) => boolean }[] 
 ];
 
 /** Dosya türünü uzantıya/Content-Type'a değil içeriğin ilk baytlarına göre belirler. */
+export function sniffReceiptType(buf: Buffer): { mime: string; ext: string } | null {
+  const s = SIGNATURES.find((x) => x.test(buf));
+  return s ? { mime: s.mime, ext: s.ext } : null;
+}
+
 function sniff(buf: Buffer) {
   return SIGNATURES.find((s) => s.test(buf)) ?? null;
 }

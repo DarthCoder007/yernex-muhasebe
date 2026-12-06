@@ -13,6 +13,12 @@ import { getActor } from "@/lib/active-company";
 import { formatMoney } from "@/lib/money";
 import { INVOICE_TYPE_LABEL, formatDateTr } from "@/lib/labels";
 import { getInvoiceStats, listInvoices } from "@/services/invoice.service";
+import { listContactOptions } from "@/services/contact.service";
+import { listRecurringInvoices } from "@/services/recurring-invoice.service";
+import { todayIstanbul } from "@/lib/validations/common";
+import { RecurringInvoicesPanel } from "@/components/invoices/recurring-invoices-panel";
+import { RecurringInvoiceFormDialog } from "@/components/invoices/recurring-invoice-form-dialog";
+import { RecurringAutoRun } from "@/components/invoices/recurring-auto-run";
 
 export const metadata: Metadata = { title: "Satışlar & Faturalar" };
 
@@ -28,8 +34,18 @@ const STATUS_FILTER = [
   { value: "iptal", label: "İptal" },
 ];
 
+const INVOICE_TABS = {
+  param: "yon",
+  options: [
+    { value: "", label: "Satış Faturaları" },
+    { value: "alis", label: "Alış Faturaları" },
+    { value: "tekrarlayan", label: "Tekrarlayan Faturalar" },
+  ],
+};
+
 export default async function InvoicesPage({ searchParams }: PageProps<"/satislar">) {
   const sp = await searchParams;
+  const isRecurring = str(sp.yon) === "tekrarlayan";
   const isPurchase = str(sp.yon) === "alis";
   const direction = isPurchase ? "ALIS" : "SATIS";
   const durum = str(sp.durum);
@@ -37,6 +53,30 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/satisla
 
   const actor = await getActor();
   const canWrite = actor.role !== "VIEWER";
+
+  if (isRecurring) {
+    const today = todayIstanbul();
+    const [items, customers, suppliers] = await Promise.all([
+      listRecurringInvoices(actor),
+      canWrite ? listContactOptions(actor, "MUSTERI") : Promise.resolve([]),
+      canWrite ? listContactOptions(actor, "TEDARIKCI") : Promise.resolve([]),
+    ]);
+    return (
+      <>
+        <PageHeader
+          title="Satışlar & Faturalar"
+          description="Abonelik ve düzenli faturalar günü gelince otomatik üretilir"
+          actions={canWrite && <RecurringInvoiceFormDialog customers={customers} suppliers={suppliers} today={today} />}
+        />
+        <div className="space-y-4">
+          {canWrite && <RecurringAutoRun />}
+          <ListToolbar tabs={INVOICE_TABS} />
+          <RecurringInvoicesPanel items={items} canWrite={canWrite} today={today} />
+        </div>
+      </>
+    );
+  }
+
   const [data, stats] = await Promise.all([
     listInvoices(actor, { direction, status: durum, q, page: str(sp.sayfa) }),
     getInvoiceStats(actor, direction),
@@ -79,14 +119,9 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/satisla
           <StatCard label={isPurchase ? "Bu Ay Alış (TL)" : "Bu Ay Satış (TL)"} value={formatMoney(stats.monthTry)} />
         </div>
 
+        {canWrite && <RecurringAutoRun />}
         <ListToolbar
-          tabs={{
-            param: "yon",
-            options: [
-              { value: "", label: "Satış Faturaları" },
-              { value: "alis", label: "Alış Faturaları" },
-            ],
-          }}
+          tabs={INVOICE_TABS}
           filters={[{ param: "durum", label: "Tüm durumlar", options: STATUS_FILTER }]}
           searchPlaceholder="Fatura no veya cari unvanı ara"
         />

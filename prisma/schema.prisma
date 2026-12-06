@@ -149,6 +149,7 @@ model Company {
   taxObligations    TaxObligationStatus[]
   marketAnalyses    MarketAnalysis[]
   riskReports       RiskReport[]
+  recurringInvoices RecurringInvoice[]
 }
 
 // -----------------------------------------------------------------------------
@@ -206,6 +207,48 @@ model RiskReport {
   /// Dönem başına tek rapor; "Yeni Rapor Oluştur" aynı dönemi günceller.
   @@unique([companyId, periodType, periodLabel])
   @@index([companyId, createdAt])
+}
+
+// -----------------------------------------------------------------------------
+// V2.1 Faz B — Tekrarlayan faturalar (abonelik / düzenli fatura)
+// -----------------------------------------------------------------------------
+
+enum RecurringFrequency {
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
+/// Düzenli fatura şablonu: günü gelince taslak (veya autoApprove ile onaylı) fatura üretilir.
+model RecurringInvoice {
+  id              String             @id @default(cuid())
+  companyId       String
+  contactId       String
+  name            String // "Aylık bakım sözleşmesi"
+  direction       InvoiceDirection // SATIS (satış) | ALIS (alış)
+  invoiceType     InvoiceType
+  currency        Currency           @default(TRY)
+  frequency       RecurringFrequency
+  anchorDay       Int // Kesim günü (1–31); kısa aylarda ayın son gününe kayar
+  nextRunDate     DateTime           @db.Date
+  endDate         DateTime?          @db.Date
+  dueDays         Int? // Vade: fatura tarihinden itibaren gün
+  autoApprove     Boolean            @default(false)
+  itemsJson       Json // invoiceLineSchema girdileri (ad, miktar, birim fiyat, KDV …)
+  notes           String?
+  isActive        Boolean            @default(true)
+  lastGeneratedAt DateTime?
+  lastInvoiceId   String?
+  generatedCount  Int                @default(0)
+  createdById     String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contact Contact @relation(fields: [contactId], references: [id], onDelete: Restrict)
+
+  @@index([companyId, isActive, nextRunDate])
+  @@index([contactId])
 }
 
 /// Ortaklar (Ltd./A.Ş./Ortaklık) ve A.Ş. yönetim kurulu üyeleri.
@@ -292,10 +335,11 @@ model Contact {
   updatedAt      DateTime    @updatedAt
   deletedAt      DateTime? // Soft delete: hareketi olan cari silinmez
 
-  company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  invoices     Invoice[]
-  expenses     Expense[]
-  transactions Transaction[]
+  company           Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  invoices          Invoice[]
+  expenses          Expense[]
+  transactions      Transaction[]
+  recurringInvoices RecurringInvoice[]
 
   @@unique([companyId, taxNumber])
   @@index([companyId, type])
@@ -478,6 +522,8 @@ model Transaction {
 
   description String?
   referenceNo String? // Dekont / EFT referansı
+  /// Banka ekstresinden içe aktarıldıysa satırın parmak izi (tarih + tutar + açıklama/referans + sıra) → mükerrer koruması
+  importHash  String?  @db.VarChar(64)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -487,6 +533,7 @@ model Transaction {
   contact       Contact?                @relation(fields: [contactId], references: [id], onDelete: Restrict)
   allocations   TransactionAllocation[]
 
+  @@unique([accountId, importHash])
   @@index([companyId, transactionDate])
   @@index([accountId])
   @@index([contactId])

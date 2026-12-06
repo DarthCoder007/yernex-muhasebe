@@ -43,6 +43,7 @@ import { createExpenseAction } from "@/app/(dashboard)/giderler/actions";
 import { useAiPrefill } from "@/lib/ai/prefill-store";
 import type { ExpensePrefill } from "@/lib/ai/types";
 import { AiFilledBadge } from "@/components/ai/ai-filled-badge";
+import { ReceiptScanner, type ScanOutcome } from "@/components/expenses/receipt-scanner";
 
 type Props = {
   categories: ExpenseCategoryDTO[];
@@ -105,7 +106,11 @@ function ExpenseForm({
   onDone,
 }: Props & { prefill?: ExpensePrefill; onDone: () => void }) {
   const router = useRouter();
+  // Tarama alanından gelen dosya, elle ek seçilmediyse fiş eki olarak gönderilir.
+  const [scannedFile, setScannedFile] = useState<File | null>(null);
   const [state, formAction, pending] = useActionState(async (prev: FormState, fd: FormData) => {
+    const manual = fd.get("receipt");
+    if (scannedFile && !(manual instanceof File && manual.size > 0)) fd.set("receipt", scannedFile);
     const res = await createExpenseAction(prev, fd);
     if (res.success) {
       toast.success("Gider kaydedildi");
@@ -128,6 +133,9 @@ function ExpenseForm({
   const [paidNow, setPaidNow] = useState(prefill?.paidNow ?? true);
   const [fileError, setFileError] = useState<string>();
   const [fileName, setFileName] = useState<string>();
+  const [description, setDescription] = useState(prefill?.description ?? "");
+  const [documentNumber, setDocumentNumber] = useState("");
+  const [expenseDate, setExpenseDate] = useState(today);
 
   const matchingAccounts = accounts.filter((a) => a.currency === currency);
   const [paymentAccountId, setPaymentAccountId] = useState(matchingAccounts[0]?.id ?? "");
@@ -144,12 +152,28 @@ function ExpenseForm({
     setPaymentAccountId(accounts.find((a) => a.currency === c)?.id ?? "");
   };
 
+  /** AI Vision sonucunu forma aktarır; okunamayan alanlara dokunmaz. */
+  const applyScan = ({ result: r, supplier }: ScanOutcome) => {
+    if (r.suggestedCategory && categories.some((c) => c.id === r.suggestedCategory!.id)) setCategoryId(r.suggestedCategory.id);
+    const cat = categories.find((c) => c.id === r.suggestedCategory?.id);
+    setIsKkeg(r.isKkegLikely || (cat?.isKkegDefault ?? false));
+    if (supplier) setContact(contacts.find((c) => c.id === supplier.id) ?? null);
+    if (r.currency !== currency) changeCurrency(r.currency);
+    if (r.netAmount) setNetAmount(trNum(r.netAmount));
+    if (r.vatRate !== null) setVatRate(String(r.vatRate));
+    if (r.description) setDescription(r.description);
+    if (r.documentNumber) setDocumentNumber(r.documentNumber);
+    if (r.date) setExpenseDate(r.date);
+  };
+
   const categoryItems = categories.map((c) => ({ value: c.id, label: c.name }));
   const accountItems = matchingAccounts.map((a) => ({ value: a.id, label: a.name }));
 
   return (
     <form action={formAction} className="grid gap-5" noValidate encType="multipart/form-data">
       <FormAlert message={state.error} />
+
+      <ReceiptScanner onFile={setScannedFile} onScanned={applyScan} />
 
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Kategori" error={fe("categoryId")}>
@@ -208,15 +232,15 @@ function ExpenseForm({
         </Field>
 
         <Field label="Açıklama" htmlFor="exp-desc" error={fe("description")} className="sm:col-span-2">
-          <Input id="exp-desc" name="description" maxLength={500} defaultValue={prefill?.description} placeholder="Örn. Ofis kırtasiye alımı" className="h-10" />
+          <Input id="exp-desc" name="description" maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Örn. Ofis kırtasiye alımı" className="h-10" />
         </Field>
 
         <Field label="Belge / Fiş No" htmlFor="exp-doc" error={fe("documentNumber")}>
-          <Input id="exp-doc" name="documentNumber" maxLength={50} className="h-10" />
+          <Input id="exp-doc" name="documentNumber" maxLength={50} value={documentNumber} onChange={(e) => setDocumentNumber(e.target.value)} className="h-10" />
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Tarih" htmlFor="exp-date" error={fe("expenseDate")}>
-            <Input id="exp-date" name="expenseDate" type="date" defaultValue={today} className="h-10" />
+            <Input id="exp-date" name="expenseDate" type="date" value={expenseDate} onChange={(e) => setExpenseDate(e.target.value)} className="h-10" />
           </Field>
           <Field label="Vade" htmlFor="exp-due" error={fe("dueDate")}>
             <Input id="exp-due" name="dueDate" type="date" className="h-10" disabled={paidNow} />
@@ -306,7 +330,7 @@ function ExpenseForm({
           <span className="text-sm font-medium">Fiş / Fatura Görseli</span>
           <label className="flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-dashed px-3 text-sm text-muted-foreground hover:bg-muted/50">
             <PaperclipIcon className="size-4 shrink-0" />
-            <span className="truncate">{fileName ?? "JPG, PNG, WEBP veya PDF (en fazla 5 MB)"}</span>
+            <span className="truncate">{fileName ?? (scannedFile ? `Taranan fiş eklendi: ${scannedFile.name}` : "JPG, PNG, WEBP veya PDF (en fazla 5 MB)")}</span>
             {fileName && <XIcon className="ml-auto size-4 shrink-0" aria-hidden />}
             <input
               type="file"

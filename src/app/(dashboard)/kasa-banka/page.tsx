@@ -15,6 +15,8 @@ import { todayIstanbul } from "@/lib/validations/common";
 import { cn } from "@/lib/utils";
 import { getAccountsSummary, type AccountDTO } from "@/services/account.service";
 import { listTransactions } from "@/services/transaction.service";
+import { listExpenseCategories } from "@/services/expense.service";
+import { ImportStatementDialog } from "@/components/accounts/import-statement-dialog";
 
 export const metadata: Metadata = { title: "Kasa & Banka" };
 
@@ -32,6 +34,7 @@ export default async function AccountsPage() {
   const [summary, transactions] = await Promise.all([getAccountsSummary(actor), listTransactions(actor, { limit: 15 })]);
   const { accounts, totalsByCurrency, totalTry, fx } = summary;
   const canWrite = actor.role !== "VIEWER";
+  const categories = canWrite ? await listExpenseCategories(actor) : [];
   const groups = (["KASA", "BANKA", "KREDI_KARTI", "POS"] as const)
     .map((type) => ({ type, items: accounts.filter((a) => a.type === type) }))
     .filter((g) => g.items.length > 0);
@@ -95,7 +98,15 @@ export default async function AccountsPage() {
               </h2>
               <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                 {items.map((a) => (
-                  <AccountCard key={a.id} account={a} />
+                  <AccountCard
+                    key={a.id}
+                    account={a}
+                    action={
+                      canWrite && a.type !== "KASA" && a.isActive ? (
+                        <ImportStatementDialog account={{ id: a.id, name: a.name, currency: a.currency }} categories={categories} />
+                      ) : undefined
+                    }
+                  />
                 ))}
               </div>
             </section>
@@ -167,7 +178,7 @@ export default async function AccountsPage() {
   );
 }
 
-function AccountCard({ account: a }: { account: AccountDTO }) {
+function AccountCard({ account: a, action }: { account: AccountDTO; action?: React.ReactNode }) {
   const balance = new Decimal(a.currentBalance);
   const isCardDebt = a.type === "KREDI_KARTI" && balance.isNeg();
   return (
@@ -194,6 +205,7 @@ function AccountCard({ account: a }: { account: AccountDTO }) {
           </p>
         </div>
         <p className="truncate font-mono text-[11px] text-muted-foreground">{a.iban ? formatIban(a.iban) : " "}</p>
+        {action}
       </CardContent>
     </Card>
   );

@@ -225,6 +225,21 @@ export type PaymentParams = {
   referenceNo: string | null;
   allocation: { invoiceId: string } | { expenseId: string };
   rates: FxRates["rates"];
+  /** Banka ekstresinden içe aktarıldıysa satır parmak izi (hesap başına benzersiz). */
+  importHash?: string | null;
+};
+
+/** Belgeye (fatura / gider) ödeme parametreleri — `payInvoiceTx` / `payExpenseTx`. */
+export type DocumentPaymentParams = {
+  accountId: string;
+  /** Belge para biriminde kapatılan tutar */
+  amount: Decimal;
+  accountAmount: Decimal | null;
+  transactionDate: string;
+  description: string | null;
+  referenceNo: string | null;
+  rates: FxRates["rates"];
+  importHash?: string | null;
 };
 
 /**
@@ -266,6 +281,7 @@ export async function recordPaymentTx(tx: Prisma.TransactionClient, p: PaymentPa
       exchangeRate: tryRate,
       description: p.description,
       referenceNo: p.referenceNo,
+      importHash: p.importHash ?? null,
       allocations: { create: { ...p.allocation, amount: p.amount.toFixed(2) } },
     },
     include: txInclude,

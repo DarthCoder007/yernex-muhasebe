@@ -10,7 +10,7 @@ export function Field({
   className,
   children,
 }: {
-  label: string;
+  label?: string;
   htmlFor?: string;
   error?: string;
   hint?: string;
@@ -19,7 +19,7 @@ export function Field({
 }) {
   return (
     <div className={cn("grid gap-1.5", className)}>
-      <Label htmlFor={htmlFor}>{label}</Label>
+      {label && <Label htmlFor={htmlFor}>{label}</Label>}
       {children}
       {error ? (
         <p className="text-xs text-destructive" role="alert">
