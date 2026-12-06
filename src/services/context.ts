@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ServiceError } from "@/lib/errors";
 import { prisma } from "@/lib/prisma";
 import { assertMembership } from "./company.service";
+import { isDemoLock } from "@/lib/demo";
 
 /** Servis çağrısını yapan kullanıcı + aktif şirket. Web ve API katmanı bunu üretir. */
 export type Actor = {
@@ -20,6 +21,7 @@ const WRITE_ROLES: MemberRole[] = ["OWNER", "ADMIN", "ACCOUNTANT"];
 /** Okuma: şirket üyesi olmak yeterli. Yazma: İzleyici (VIEWER) hariç tüm roller. */
 export async function authorize(actor: Actor, mode: "read" | "write") {
   if (actor.audit) {
+    if (isDemoLock()) throw new ServiceError("FORBIDDEN", "Denetim görünümü demo sürümünde kapalıdır.");
     if (mode === "write") throw new ServiceError("FORBIDDEN", "Denetim görünümü salt okunurdur.");
     const u = await prisma.user.findUnique({ where: { id: actor.userId }, select: { isSuperAdmin: true, isActive: true } });
     if (!u?.isSuperAdmin || !u.isActive) throw new ServiceError("FORBIDDEN", "Bu alan yalnızca sistem yöneticilerine açıktır.");

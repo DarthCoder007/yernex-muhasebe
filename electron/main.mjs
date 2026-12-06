@@ -12,6 +12,10 @@
  *   - Geliştirme       : proje kökündeki .env
  *   - Her ikisi de YERNEX_ENV_FILE ile değiştirilebilir.
  *   YERNEX_REMOTE_URL hem ortamdan hem bu dosyadan okunur → SaaS'a geçiş tek satırdır.
+ *
+ * Demo (vitrin) paketi: `npm run electron:build:demo` resources/demo.env ekler. Bu dosya varsa uygulama
+ * "YERNEX Demo" adıyla ayrı bir ayar klasörü (%APPDATA%\YERNEX Demo) kullanır ve YALNIZCA demo.env'i okur —
+ * aynı bilgisayardaki gerçek YERNEX kurulumunun .env dosyası hiçbir koşulda yüklenmez.
  */
 import { app, BrowserWindow, dialog, Menu, session, shell, utilityProcess } from "electron";
 import { createWriteStream, existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -22,14 +26,16 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.resolve(__dirname, "..");
 
-const WINDOW_TITLE = "YERNEX · by Shevodesign";
+const DEMO_ENV_FILE = app.isPackaged ? path.join(process.resourcesPath, "demo.env") : null;
+const IS_DEMO = !!DEMO_ENV_FILE && existsSync(DEMO_ENV_FILE);
+const WINDOW_TITLE = IS_DEMO ? "YERNEX Demo · by Shevodesign" : "YERNEX · by Shevodesign";
 const BG = "#0B0F14";
 const SERVER_HOST = "127.0.0.1";
 const BOOT_TIMEOUT_MS = 60_000;
 
 // userData yolu uygulama adından türetilir: %APPDATA%\YERNEX (dev'de de aynı klasör).
-app.setName("YERNEX");
-app.setAppUserModelId("com.shevodesign.yernex");
+app.setName(IS_DEMO ? "YERNEX Demo" : "YERNEX");
+app.setAppUserModelId(IS_DEMO ? "com.shevodesign.yernex.demo" : "com.shevodesign.yernex");
 
 /** @type {Electron.UtilityProcess | null} */
 let server = null;
@@ -59,6 +65,7 @@ function parseEnvFile(file) {
 }
 
 function envFilePath() {
+  if (IS_DEMO) return /** @type {string} */ (DEMO_ENV_FILE);
   if (process.env.YERNEX_ENV_FILE) return path.resolve(process.env.YERNEX_ENV_FILE);
   return app.isPackaged ? path.join(app.getPath("userData"), ".env") : path.join(PROJECT_ROOT, ".env");
 }
@@ -276,7 +283,7 @@ function lockNavigation(appOrigin) {
 async function boot() {
   const envFile = envFilePath();
   const fileEnv = parseEnvFile(envFile);
-  const remote = normalizeUrl(process.env.YERNEX_REMOTE_URL || fileEnv.YERNEX_REMOTE_URL);
+  const remote = normalizeUrl((IS_DEMO ? null : process.env.YERNEX_REMOTE_URL) || fileEnv.YERNEX_REMOTE_URL);
   const devUrl = !app.isPackaged ? normalizeUrl(process.env.YERNEX_DEV_URL) : null;
 
   if (app.isPackaged && !devUrl) Menu.setApplicationMenu(null);

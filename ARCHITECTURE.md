@@ -224,6 +224,7 @@ components/
 | `npm test` | Vitest — 274 unit test |
 | `npm run test:e2e` | 619 kontrol (step3: 53 · step4: 92 · step5: 55 · step6: 58 · step7: 78 · step8: 16 sihirbaz gezinmesi / çıkış · step9: 45 pazar analizi + risk raporları · step10: 78 fiş tarama + ekstre içe aktarma + tekrarlayan fatura · step11: 77 teklif → fatura, proje kârlılığı, evrak kasası · step12: 67 bordro maliyeti + mükerrer bordro, izinler, What-If runway, hedefler, geçmiş kaydı projeye bağlama); `localhost:3123`'te çalışan sunucu gerektirir (`E2E_BASE_URL` ile değişir), kendi `e2e-…@test.invalid` verisini temizler (`E2E_KEEP=1` hariç). Supabase (Tokyo) gecikmesiyle ~10+ dk sürer; sunucuyu `YERNEX_AI_OFFLINE=1` ile başlatmak AI kredisi harcamaz |
 | `npm run build` | üretim derlemesi (uyarısız) |
+| `node tests/e2e/demo-lock.e2e.mjs` | 38 kontrol — demo kilidi (`test:e2e`'ye dahil değil). Kilit açık sunucu + demo veritabanı ister (`E2E_BASE_URL`, varsayılan `localhost:3124`); oluşturduğu test carisini siler |
 
 ## 9. Ortam Değişkenleri
 
@@ -238,6 +239,7 @@ components/
 | `DATABASE_CONNECTION_LIMIT` | hayır | Prisma havuz sınırı (varsayılan 5, Supabase pooler için) |
 | `STORAGE_DIR` | hayır | fiş dosyaları dizini (varsayılan `./storage`) |
 | `YERNEX_REMOTE_URL` | hayır | masaüstü: yerel sunucu yerine uzak adresi aç (SaaS modu) |
+| `YERNEX_DEMO_LOCK` | hayır | `true`/`1`/`yes` → vitrin kilidi (§10.7). Kendi `.env`'inizde kapalı kalmalı |
 
 ---
 
@@ -290,6 +292,19 @@ A1/A2'de `DATABASE_URL` ve `AUTH_SECRET` kurulum paketinin içine girer ve **pak
 | Ayarlar | Paketli: `%APPDATA%YERNEX.env` (`npm run electron:env` kopyalar) · fişler `%APPDATA%YERNEXstorage` · günlük `%APPDATA%YERNEXlogsserver.log`. |
 
 **SaaS'a geçiş:** `%APPDATA%YERNEX.env` içine tek satır `YERNEX_REMOTE_URL=https://…` — yeniden paketleme gerekmez; o modda yerel sunucu başlatılmaz ve veritabanı bilgisi gerekmez.
+
+
+### 10.7 Demo (vitrin) paketi — `dist/YERNEX-Demo-Setup.exe`
+Arkadaşlara dağıtılan, hazır demo hesaplı kurulum. Gerçek veritabanına, kişisel hesaplara ve Üstün Göz'e erişemez.
+
+| Katman | Uygulama |
+|---|---|
+| Veritabanı | **Ayrı** Supabase projesi "YERNEX Demo" (eu-central-1). Şema `yernex`; `yernex_owner` (yalnız migrasyon, pakete girmez) ve `yernex_app` (yalnız SELECT/INSERT/UPDATE/DELETE, DDL yok, 40 bağlantı, `statement_timeout=30s`). anon/authenticated rollerine yetki yok. Pakette sızabilecek en kötü şey demo verisidir. |
+| `YERNEX_DEMO_LOCK=true` (`src/lib/demo.ts` · `isDemoLock()`) | Yalnız `demo@yernex.app` giriş yapabilir · `isSuperAdmin` daima false (oturum + proxy + `requireSuperAdmin` + `withAdmin`) · `/admin` 403, `/api/v1/admin/*` 403 · kayıt, şirket oluşturma, şifre değiştirme 403 (`/kayit`, `/sirket-olustur`, `/sifre-degistir` yönlendirilir) · şirket listesi ve üyelik kontrolü yalnızca VKN `9876543217` (YERNEX Demo Teknoloji A.Ş.) · şirket silme yolu yok, VKN değiştirilemez. Diğer tüm modüller tam çalışır. |
+| Giriş | `/giris` kilit açıkken "Örnek Şirket Hesabıyla Hızlı Giriş Yap" düğmesi (`demoLoginAction`); kilit çalışma anında okunur (`connection()`), kayıt bağlantısı gizlenir. |
+| Örnek veri | `npm run demo:showcase-seed` (`scripts/demo/seed-showcase.mjs`): demo kullanıcısı dışında kullanıcı varsa çalışmaz; eski demo verisini silip API üzerinden 7 cari, 15 fatura, 12 gider, 4 teklif, 2 proje, 5 personel + bordro, hedefler, risk raporu ve pazar analizi oluşturur. Kilit açık bir sunucuya karşı çalıştırılır (`DEMO_BASE_URL`, varsayılan `localhost:3124`). Veri bozulursa yeniden çalıştırın. |
+| Paket | `.demo/demo.env` (gitignore) → `resources/demo.env`. `electron/main.mjs` bu dosyayı görünce demo modunda açılır: ad "YERNEX Demo", ayrı `%APPDATA%\YERNEX Demo`, `YERNEX_REMOTE_URL` yok sayılır. `after-pack.cjs` demo.env'de yalnız `DATABASE_URL`, `AUTH_SECRET`, `YERNEX_DEMO_LOCK=true`, `YERNEX_AI_OFFLINE=true` olduğunu, owner rolü / Anthropic anahtarı olmadığını doğrular. |
+| Derleme | `npm run electron:build:demo` (`scripts/desktop/build-demo.mjs` + `electron-builder-demo.yml`): kilit ve AI çevrimdışı ortamla `electron:prepare`, ardından NSIS. Projenin `.env` dosyasına dokunmaz. İmzasız olduğu için Windows SmartScreen "Yine de çalıştır" ister. |
 
 ---
 

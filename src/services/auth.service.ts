@@ -4,12 +4,14 @@ import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { changePasswordSchema, loginSchema, registerSchema } from "@/lib/validations/auth";
 import type { SessionPayload } from "@/lib/auth/jwt";
 import { z } from "zod";
+import { DEMO_EMAIL, DEMO_LOCKED_MESSAGE, isDemoLock } from "@/lib/demo";
 
 /**
  * .env → SUPER_ADMIN_EMAIL (virgülle birden fazla olabilir). Eşleşen kullanıcı kayıt/girişte
  * otomatik süper admin olur. Yalnızca yetki VERİR; geri almak Üstün Göz panelinden yapılır.
  */
 export function isConfiguredSuperAdmin(email: string) {
+  if (isDemoLock()) return false;
   const list = (process.env.SUPER_ADMIN_EMAIL ?? "")
     .split(",")
     .map((e) => e.trim().toLowerCase())
@@ -24,6 +26,7 @@ function validationError(err: z.ZodError): ServiceError {
 
 /** Yeni kullanıcı kaydı. Oturum payload'unu döndürür; token üretimi çağıran katmandadır. */
 export async function registerUser(input: unknown): Promise<SessionPayload> {
+  if (isDemoLock()) throw new ServiceError("FORBIDDEN", "Demo sürümünde yeni hesap oluşturulamaz. Örnek şirket hesabıyla giriş yapın.");
   const parsed = registerSchema.safeParse(input);
   if (!parsed.success) throw validationError(parsed.error);
   const { name, email, password } = parsed.data;
@@ -50,7 +53,9 @@ export async function authenticateUser(input: unknown): Promise<SessionPayload> 
   if (!parsed.success) throw validationError(parsed.error);
   const { email, password } = parsed.data;
 
-  const user = await prisma.user.findUnique({ where: { email } });
+  // Demo kilidinde yalnızca demo hesabı giriş yapabilir (diğerleri genel hata alır).
+  const allowed = !isDemoLock() || email.trim().toLowerCase() === DEMO_EMAIL;
+  const user = allowed ? await prisma.user.findUnique({ where: { email } }) : null;
   const ok = await verifyPassword(password, user?.passwordHash ?? DUMMY_HASH);
   if (!user || !ok) {
     throw new ServiceError("UNAUTHORIZED", "E-posta veya şifre hatalı.");
@@ -70,6 +75,7 @@ export async function authenticateUser(input: unknown): Promise<SessionPayload> 
  * diğer cihazlardaki eski oturumlar geçersizleşir; çağıran yeni oturum başlatır.
  */
 export async function changePassword(userId: string, input: unknown): Promise<SessionPayload> {
+  if (isDemoLock()) throw new ServiceError("FORBIDDEN", `${DEMO_LOCKED_MESSAGE} Demo hesabının şifresi değiştirilemez.`);
   const parsed = changePasswordSchema.safeParse(input);
   if (!parsed.success) throw validationError(parsed.error);
   const user = await prisma.user.findUnique({ where: { id: userId } });

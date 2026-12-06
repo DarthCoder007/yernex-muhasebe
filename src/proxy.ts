@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth/jwt";
 import { prisma } from "@/lib/prisma";
+import { isDemoLock } from "@/lib/demo";
 
 /**
  * İyimser oturum kontrolü (yalnızca sayfa rotaları).
@@ -15,6 +16,7 @@ const AUTH_PAGES = ["/giris", "/kayit"];
  * (Proxy Node.js runtime'ında çalışır; tek indeksli sorgu).
  */
 async function isSuperAdmin(userId: string) {
+  if (isDemoLock()) return false;
   const u = await prisma.user.findUnique({ where: { id: userId }, select: { isSuperAdmin: true, isActive: true } });
   return !!u?.isSuperAdmin && u.isActive;
 }
@@ -27,6 +29,13 @@ export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const session = await verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value);
   const isAuthPage = AUTH_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  const under = (p: string) => pathname === p || pathname.startsWith(`${p}/`);
+
+  // Demo kilidi: kayıt, yeni şirket ve şifre değişikliği sayfaları kapalı.
+  if (isDemoLock() && (req.method === "GET" || req.method === "HEAD")) {
+    if (under("/kayit")) return NextResponse.redirect(new URL("/giris", req.url));
+    if (under("/sirket-olustur") || under("/sifre-degistir")) return NextResponse.redirect(new URL(session ? "/" : "/giris", req.url));
+  }
 
   // Sunucu oturumu geçersiz saydı (askıya alma, şifre değişimi, silinen kullanıcı): çerezi temizle.
   if (isAuthPage && req.nextUrl.searchParams.has("oturum")) {
@@ -47,7 +56,7 @@ export async function proxy(req: NextRequest) {
   if (session && isAuthPage && (req.method === "GET" || req.method === "HEAD")) {
     return NextResponse.redirect(new URL("/", req.url));
   }
-  if (session && (pathname === "/admin" || pathname.startsWith("/admin/")) && !(await isSuperAdmin(session.sub))) {
+  if (under("/admin") && (isDemoLock() || (session && !(await isSuperAdmin(session.sub))))) {
     return new NextResponse(FORBIDDEN_HTML, { status: 403, headers: { "content-type": "text/html; charset=utf-8" } });
   }
   return NextResponse.next();

@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { getActiveCompanyCookie, getCurrentUser, getSession } from "@/lib/auth/session";
 import type { Actor } from "@/services/context";
 import type { SessionPayload } from "@/lib/auth/jwt";
+import { isDemoLock } from "@/lib/demo";
 
 /**
  * REST v1 yanıt zarfı — web ve mobil istemciler aynı formatı alır:
@@ -101,6 +102,7 @@ export async function withSession<T>(fn: (session: SessionPayload) => Promise<T>
  */
 export async function withAdmin<T>(fn: (userId: string) => Promise<T>, init?: ResponseInit) {
   try {
+    if (isDemoLock()) throw new ServiceError("FORBIDDEN", "Üstün Göz demo sürümünde kapalıdır.");
     const user = await getCurrentUser();
     if (!user) throw new ServiceError("UNAUTHORIZED", "Oturum açmanız gerekiyor.");
     return ok(await fn(user.id), init);

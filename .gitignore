@@ -47,3 +47,6 @@ next-env.d.ts
 # masaüstü (Electron) derleme çıktıları
 /dist/
 /.desktop-server/
+
+# Demo vitrin paketi ayarları (demo veritabanı bilgisi) — asla commit edilmez
+.demo/

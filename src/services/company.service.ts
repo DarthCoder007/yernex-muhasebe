@@ -4,6 +4,7 @@ import { ServiceError } from "@/lib/errors";
 import { TYPE_EXPENSE_CATEGORIES, type CompanyTypeValue } from "@/lib/company-types";
 import { createCompanySchema, updateCompanySchema, type PartnerData } from "@/lib/validations/company";
 import { parseOrThrow } from "./context";
+import { DEMO_COMPANY_TAX_NUMBER, isDemoLock } from "@/lib/demo";
 
 /** Yeni şirket açılırken oluşturulan varsayılan gider kategorileri (tüm türler). */
 const DEFAULT_EXPENSE_CATEGORIES: { name: string; isKkegDefault?: boolean }[] = [
@@ -37,7 +38,8 @@ export type CompanySummary = {
 
 export async function listUserCompanies(userId: string): Promise<CompanySummary[]> {
   const memberships = await prisma.companyMember.findMany({
-    where: { userId },
+    // Demo kilidinde yalnızca demo şirketi listelenir.
+    where: { userId, ...(isDemoLock() && { company: { taxNumber: DEMO_COMPANY_TAX_NUMBER } }) },
     orderBy: { createdAt: "asc" },
     select: {
       role: true,
@@ -143,12 +145,13 @@ export async function getCompanyDetails(companyId: string): Promise<CompanyDetai
 export async function assertMembership(userId: string, companyId: string, roles?: MemberRole[]) {
   const member = await prisma.companyMember.findUnique({
     where: { userId_companyId: { userId, companyId } },
-    select: { role: true },
+    select: { role: true, company: { select: { taxNumber: true } } },
   });
-  if (!member || (roles && !roles.includes(member.role))) {
+  const demoBlocked = isDemoLock() && member?.company.taxNumber !== DEMO_COMPANY_TAX_NUMBER;
+  if (!member || demoBlocked || (roles && !roles.includes(member.role))) {
     throw new ServiceError("FORBIDDEN", "Bu şirkete erişim yetkiniz yok.");
   }
-  return member;
+  return { role: member.role };
 }
 
 const partnerRows = (partners: PartnerData[]) =>
@@ -180,6 +183,7 @@ export async function isCompanyTaxNumberTaken(taxNumber: string) {
  * kategorilerini, ortakları ve "Merkez Kasa" hesabını açar — tek transaction içinde.
  */
 export async function createCompanyForUser(userId: string, input: unknown) {
+  if (isDemoLock()) throw new ServiceError("FORBIDDEN", "Demo sürümünde yeni şirket oluşturulamaz.");
   const d = parseOrThrow(createCompanySchema, input);
   try {
     return await prisma.company.create({

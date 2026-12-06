@@ -10,6 +10,7 @@ import {
   type SessionPayload,
 } from "./jwt";
 import { prisma } from "@/lib/prisma";
+import { isDemoLock } from "@/lib/demo";
 
 export const ACTIVE_COMPANY_COOKIE = "active_company";
 
@@ -71,8 +72,9 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     id: user.id,
     email: user.email,
     name: user.name,
-    isSuperAdmin: user.isSuperAdmin,
-    mustChangePassword: user.mustChangePassword,
+    // Demo kilidinde Üstün Göz yetkisi hiçbir koşulda verilmez.
+    isSuperAdmin: user.isSuperAdmin && !isDemoLock(),
+    mustChangePassword: user.mustChangePassword && !isDemoLock(),
   };
 });
 

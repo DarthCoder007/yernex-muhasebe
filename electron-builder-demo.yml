@@ -1,0 +1,44 @@
+# YERNEX · Demo (vitrin) paketi — arkadaşlara dağıtım için.
+# Çıktı: dist/YERNEX-Demo-Setup.exe (NSIS). `npm run electron:build:demo` ile derlenir.
+# .demo/demo.env → resources/demo.env: AYRI demo veritabanı (kısıtlı rol), YERNEX_DEMO_LOCK=true, YERNEX_AI_OFFLINE=true.
+# Gerçek .env ve Anthropic anahtarı pakete girmez (after-pack doğrular).
+appId: com.shevodesign.yernex.demo
+productName: YERNEX Demo
+copyright: Copyright © 2026 Shevodesign
+
+directories:
+  output: dist
+  buildResources: electron/resources
+
+files:
+  - electron/main.mjs
+  - package.json
+  - "!node_modules/**/*"
+extraResources:
+  - from: .desktop-server
+    to: server
+    filter:
+      - "**/*"
+  - from: .demo/demo.env
+    to: demo.env
+
+afterPack: scripts/desktop/after-pack.cjs
+
+asar: true
+npmRebuild: false
+nodeGypRebuild: false
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: electron/resources/icon.png
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: YERNEX Demo
+  artifactName: YERNEX-Demo-Setup.${ext}

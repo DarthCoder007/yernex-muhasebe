@@ -15,8 +15,10 @@ import { COMPANY_TYPE_VALUES, type CompanyTypeValue } from "@/lib/company-types"
 import { parseOrThrow, type Actor } from "./context";
 import { getCompanyDetails } from "./company.service";
 import { getDashboard } from "./report.service";
+import { isDemoLock } from "@/lib/demo";
 
 export async function requireSuperAdmin(userId: string) {
+  if (isDemoLock()) throw new ServiceError("FORBIDDEN", "Üstün Göz demo sürümünde kapalıdır.");
   const u = await prisma.user.findUnique({ where: { id: userId }, select: { isSuperAdmin: true, isActive: true } });
   if (!u?.isSuperAdmin || !u.isActive) {
     throw new ServiceError("FORBIDDEN", "Bu alan yalnızca sistem yöneticilerine (Üstün Göz) açıktır.");

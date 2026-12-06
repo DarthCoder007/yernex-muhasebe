@@ -19,7 +19,7 @@ import type { CompanySummary } from "@/services/company.service";
 const TYPE_SHORT = { SAHIS: "Şahıs", LIMITED: "Ltd.", ANONIM: "A.Ş.", ORTAKLIK: "Ortaklık" } as const;
 const ROLE_LABEL = { OWNER: "Sahip", ADMIN: "Yönetici", ACCOUNTANT: "Mali Müşavir", VIEWER: "İzleyici" } as const;
 
-export function CompanySwitcher({ companies, activeId }: { companies: CompanySummary[]; activeId: string }) {
+export function CompanySwitcher({ companies, activeId, canCreate = true }: { companies: CompanySummary[]; activeId: string; canCreate?: boolean }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const active = companies.find((c) => c.id === activeId) ?? companies[0];
@@ -68,10 +68,14 @@ export function CompanySwitcher({ companies, activeId }: { companies: CompanySum
             </DropdownMenuItem>
           ))}
         </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => router.push("/sirket-olustur")} className="gap-3 py-2">
-          <PlusIcon /> Yeni şirket ekle
-        </DropdownMenuItem>
+        {canCreate && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => router.push("/sirket-olustur")} className="gap-3 py-2">
+              <PlusIcon /> Yeni şirket ekle
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

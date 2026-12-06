@@ -21,7 +21,9 @@
     "electron:build": "npm run electron:prepare && electron-builder --win --x64",
     "dev:demo": "node scripts/demo/dev.mjs",
     "demo:seed": "node scripts/demo/seed.mjs",
-    "demo:clean": "node scripts/demo/clean.mjs"
+    "demo:clean": "node scripts/demo/clean.mjs",
+    "electron:build:demo": "node scripts/desktop/build-demo.mjs",
+    "demo:showcase-seed": "node scripts/demo/seed-showcase.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.15.0",
