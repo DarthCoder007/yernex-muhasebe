@@ -528,6 +528,7 @@ YERNEX, ön muhasebe çekirdeğinin üzerine bir **Business OS** katmanı ekler.
 - [x] **V2.1 Faz B:** AI Vision fiş okuma, banka ekstresi içe aktarma + eşleştirme, tekrarlayan faturalar — §11.7
 - [x] **V3.0 Faz 1:** CRM teklifleri (tek tıkla faturaya dönüşüm), proje kârlılığı, evrak & sözleşme kasası — §11.8
 - [x] **V3.0 Faz 2:** Ekip & personel maliyeti (izinler, tek tıkla bordro gideri), Hedefler (OKR) & What-If nakit ömrü simülatörü, geçmiş fatura/gideri projeye bağlama — §11.9, özet §11.10
+- [x] **Demo izolasyonu:** `YERNEX_DEMO_LOCK`, ayrı demo veritabanı, `dist/YERNEX-Demo-Setup.exe` — §10.7
 - [ ] V3.0 sonraki fazlar: teklif revizyonu / e-posta ile gönderim, resmî tatillerin izin hesabına eklenmesi, bordro parametrelerinin yıllık güncellenmesi (ayarlar ekranı)
 - [ ] Kod imzalama sertifikası (SmartScreen uyarısı) ve otomatik güncelleme (electron-updater)
 - [ ] Üretim: fiş deposunu Supabase Storage/S3'e taşıma, GİB e-Fatura entegratörü
