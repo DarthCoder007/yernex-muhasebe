@@ -12,7 +12,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:e2e": "node tests/e2e/step3.e2e.mjs && node tests/e2e/step4.e2e.mjs && node tests/e2e/step5.e2e.mjs && node tests/e2e/step6.e2e.mjs && node tests/e2e/step7.e2e.mjs",
+    "test:e2e": "node tests/e2e/step3.e2e.mjs && node tests/e2e/step4.e2e.mjs && node tests/e2e/step5.e2e.mjs && node tests/e2e/step6.e2e.mjs && node tests/e2e/step7.e2e.mjs && node tests/e2e/step8.e2e.mjs",
     "electron:dev": "node scripts/desktop/dev.mjs",
     "electron:prepare": "next build && node scripts/desktop/prepare-standalone.mjs",
     "electron:start": "electron .",

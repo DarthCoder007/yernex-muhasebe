@@ -41,7 +41,10 @@ export async function proxy(req: NextRequest) {
     if (pathname !== "/") url.searchParams.set("next", pathname);
     return NextResponse.redirect(url);
   }
-  if (session && isAuthPage) {
+  // Yalnızca sayfa görüntülemeleri yönlendirilir. Giriş/kayıt server action'ları (POST) geçer:
+  // eski bir /giris sekmesinden ya da çift tıklamayla gelen giriş, yönlendirme yerine yeni
+  // oturumu başlatır (aksi halde istemci "unexpected response" hatası verir ve kullanıcı kilitlenir).
+  if (session && isAuthPage && (req.method === "GET" || req.method === "HEAD")) {
     return NextResponse.redirect(new URL("/", req.url));
   }
   if (session && (pathname === "/admin" || pathname.startsWith("/admin/")) && !(await isSuperAdmin(session.sub))) {

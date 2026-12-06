@@ -1,7 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, Loader2Icon } from "lucide-react";
+import { useRef, useState, useTransition } from "react";
+import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, CircleAlertIcon, Loader2Icon, RotateCcwIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -14,8 +14,10 @@ import { createCompanySchema } from "@/lib/validations/company";
 import { COMPANY_TYPES, COMPANY_TYPE_META, type CompanyTypeValue } from "@/lib/company-types";
 import { PartnersEditor, cleanPartners, type PartnerRow } from "@/components/company/partners-editor";
 import { CompanyTypeNotes } from "@/components/company/company-type-notes";
+import { SwitchAccountButton } from "@/components/layout/switch-account-button";
+import type { FormState } from "@/lib/form-state";
 import { cn } from "@/lib/utils";
-import { createCompanyAction } from "./actions";
+import { checkTaxNumberAction, createCompanyAction } from "./actions";
 
 type CompanyType = CompanyTypeValue;
 
@@ -30,6 +32,8 @@ type Values = {
   capital: string;
   partners: PartnerRow[];
 };
+
+const TAX_STEP = 1;
 
 const STEPS = [
   { title: "Şirket Bilgileri", description: "Ünvan ve şirket türü", fields: ["name", "type"] },
@@ -67,8 +71,15 @@ function validateStep(values: Values, step: number): Record<string, string> {
 }
 
 export function CompanyWizard() {
-  const [state, action, pending] = useActionState(createCompanyAction, {});
+  // useActionState + <form action> yerine elle gönderim: React'in otomatik form sıfırlaması
+  // yapılmaz ve sunucu hatasına göre adım seçilebilir (VKN çakışması → 2. adım).
+  const [state, setState] = useState<FormState>({});
+  const [pending, startSubmit] = useTransition();
+  const [checking, startCheck] = useTransition();
   const [step, setStep] = useState(0);
+  /** "Bu VKN/TCKN zaten kayıtlı" — 2. adımda kalıcı uyarı + aksiyonlar. */
+  const [taxConflict, setTaxConflict] = useState<string | null>(null);
+  const taxInputRef = useRef<HTMLInputElement>(null);
   const [values, setValues] = useState<Values>({
     name: "",
     type: "",
@@ -91,13 +102,40 @@ export function CompanyWizard() {
 
   const set = <K extends keyof Values>(k: K, v: Values[K]) => {
     setValues((prev) => ({ ...prev, [k]: v }));
+    if (k === "taxNumber") {
+      setTaxConflict(null);
+      setState((prev) => (prev.fieldErrors?.taxNumber ? {} : prev));
+    }
     setErrors((prev) => Object.fromEntries(Object.entries(prev).filter(([key]) => key !== k && !(k === "partners" && key.startsWith("partners")))));
   };
 
   const next = () => {
     const errs = validateStep(values, step);
     setErrors(errs);
-    if (Object.keys(errs).length === 0) setStep((s) => Math.min(s + 1, STEPS.length - 1));
+    if (Object.keys(errs).length) return;
+    if (step !== TAX_STEP) {
+      setStep((s) => Math.min(s + 1, STEPS.length - 1));
+      return;
+    }
+    // VKN/TCKN çakışmasını son adımı beklemeden bildir; kullanıcı bu adımda kalır.
+    startCheck(async () => {
+      try {
+        const res = await checkTaxNumberAction(values.taxNumber);
+        if (res.taken) {
+          setTaxConflict(res.message ?? "Bu VKN/TCKN zaten kayıtlı.");
+          return;
+        }
+      } catch {
+        // Ön kontrol yapılamadıysa engelleme: asıl kontrol oluşturma anında yapılır.
+      }
+      setStep(TAX_STEP + 1);
+    });
+  };
+
+  const tryAnotherTaxNumber = () => {
+    set("taxNumber", "");
+    setStep(TAX_STEP);
+    taxInputRef.current?.focus();
   };
 
   const isSahis = values.type === "SAHIS";
@@ -108,18 +146,28 @@ export function CompanyWizard() {
 
   return (
     <form
-      action={action}
       onSubmit={(e) => {
+        e.preventDefault();
+        if (pending) return;
         // Son adımda tüm şemayı bir kez daha doğrula; hatalı adıma geri dön.
         for (let i = 0; i < STEPS.length - 1; i++) {
           const errs = validateStep(values, i);
           if (Object.keys(errs).length) {
-            e.preventDefault();
             setErrors(errs);
             setStep(i);
             return;
           }
         }
+        const formData = new FormData(e.currentTarget);
+        startSubmit(async () => {
+          // Başarıda action redirect("/") ile panele gider; buraya yalnızca hata döner.
+          const res = await createCompanyAction({}, formData);
+          setState(res);
+          if (res.fieldErrors?.taxNumber) {
+            setTaxConflict(res.error ?? res.fieldErrors.taxNumber[0] ?? "Bu VKN/TCKN zaten kayıtlı.");
+            setStep(TAX_STEP);
+          }
+        });
       }}
     >
       <Stepper current={step} />
@@ -131,7 +179,7 @@ export function CompanyWizard() {
         </CardHeader>
 
         <CardContent className="grid gap-5">
-          {step === 3 && <FormAlert message={state.error} />}
+          {step === 3 && !taxConflict && <FormAlert message={state.error} />}
 
           {/* Adım 1 */}
           <div className={cn("grid gap-5", step !== 0 && "hidden")}>
@@ -186,6 +234,7 @@ export function CompanyWizard() {
               hint={isSahis ? "11 haneli T.C. kimlik numarası (zorunlu)" : meta?.value === "ORTAKLIK" ? "Ortaklığın 10 haneli VKN'si" : "10 haneli"}
             >
               <Input
+                ref={taxInputRef}
                 id="taxNumber"
                 name="taxNumber"
                 inputMode="numeric"
@@ -252,6 +301,24 @@ export function CompanyWizard() {
                 onCheckedChange={(c) => set("isEInvoiceUser", c)}
               />
             </label>
+            {taxConflict && step === TAX_STEP && (
+              <div
+                role="alert"
+                data-testid="tax-conflict"
+                className="grid gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm sm:col-span-2"
+              >
+                <p className="flex items-start gap-2 text-destructive">
+                  <CircleAlertIcon className="mt-0.5 size-4 shrink-0" />
+                  <span>{taxConflict}</span>
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" onClick={tryAnotherTaxNumber}>
+                    <RotateCcwIcon /> Başka bir VKN/TCKN ile devam et
+                  </Button>
+                  <SwitchAccountButton variant="ghost" label="Giriş sayfasına dön (Çıkış yap)" />
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Adım 3 — türe özel */}
@@ -329,14 +396,14 @@ export function CompanyWizard() {
           <Button
             type="button"
             variant="ghost"
-            onClick={() => setStep((s) => s - 1)}
+            onClick={() => setStep((s) => Math.max(s - 1, 0))}
             className={cn(step === 0 && "invisible")}
           >
             <ArrowLeftIcon /> Geri
           </Button>
           {step < STEPS.length - 1 ? (
-            <Button type="button" onClick={next}>
-              Devam <ArrowRightIcon />
+            <Button type="button" onClick={next} disabled={checking}>
+              Devam {checking ? <Loader2Icon className="animate-spin" /> : <ArrowRightIcon />}
             </Button>
           ) : (
             <Button type="submit" disabled={pending}>

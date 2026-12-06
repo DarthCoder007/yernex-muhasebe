@@ -95,7 +95,7 @@ on-muhasebe/
 ├─ storage/                    # yüklenen fişler (git'te yok)
 └─ tests/
    ├─ unit/                    # 155 test (vergi motoru, rapor, AI çözümleyici, V2…)
-   └─ e2e/                     # step3–7: 336 kontrol, canlı sunucuya karşı
+   └─ e2e/                     # step3–8: 352 kontrol, canlı sunucuya karşı
 ```
 
 ## 4. Veri Modeli (Prisma)
@@ -221,7 +221,7 @@ components/
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint (next config) |
 | `npm test` | Vitest — 155 unit test |
-| `npm run test:e2e` | 336 kontrol (step3: 53 · step4: 92 · step5: 55 · step6: 58 · step7: 78); `localhost:3123`'te çalışan sunucu gerektirir (`E2E_BASE_URL` ile değişir), kendi `e2e-…@test.invalid` verisini temizler (`E2E_KEEP=1` hariç). Supabase (Tokyo) gecikmesiyle ~10+ dk sürer; sunucuyu `YERNEX_AI_OFFLINE=1` ile başlatmak AI kredisi harcamaz |
+| `npm run test:e2e` | 352 kontrol (step3: 53 · step4: 92 · step5: 55 · step6: 58 · step7: 78 · step8: 16 sihirbaz gezinmesi / çıkış); `localhost:3123`'te çalışan sunucu gerektirir (`E2E_BASE_URL` ile değişir), kendi `e2e-…@test.invalid` verisini temizler (`E2E_KEEP=1` hariç). Supabase (Tokyo) gecikmesiyle ~10+ dk sürer; sunucuyu `YERNEX_AI_OFFLINE=1` ile başlatmak AI kredisi harcamaz |
 | `npm run build` | üretim derlemesi (uyarısız) |
 
 ## 9. Ortam Değişkenleri
@@ -303,6 +303,8 @@ A1/A2'de `DATABASE_URL` ve `AUTH_SECRET` kurulum paketinin içine girer ve **pak
 | `ORTAKLIK` · Adi / Kolektif / Komandit | ortaklık VKN'si | ortak payları |
 
 Tür meta verisi ve varsayılan gider kategorileri `lib/company-types.ts`'te; doğrulama `lib/validations/company.ts`'te. Eski `LTD`/`AS` girdileri `normalizeCompanyType` ile yeni değerlere çevrilir. Sihirbaz (`/sirket-olustur`) ve Ayarlar formu türe göre alanları dinamik gösterir; Genel Bakış ve Raporlar'da türe özel vergi içgörüleri (`company-insights.service`) yer alır.
+
+**Kurulum sihirbazında çıkış:** Şirketi olmayan kullanıcı `/giris`'e gidemez (proxy → `/` → `/sirket-olustur`). Bu yüzden sihirbazın üst çubuğunda ve altında `SwitchAccountButton` (`POST /api/v1/auth/logout` → `/giris`) bulunur; şirketi olan kullanıcıda "Panele Dön" de görünür. 2. adımda "Devam" `checkTaxNumberAction` ile VKN/TCKN çakışmasını önceden bildirir. Çakışmada kullanıcı adımda kalır ve iki aksiyon görür: "Başka bir VKN/TCKN ile devam et" ve "Giriş sayfasına dön (Çıkış yap)". Proxy, oturum açıkken yalnızca GET/HEAD auth sayfalarını yönlendirir; eski bir `/giris` sekmesinden gelen giriş action'ı (POST) engellenmez.
 
 ### 11.2 Üstün Göz (`/admin`)
 - Yetki: `SUPER_ADMIN_EMAIL` ile giriş yapan kullanıcı `isSuperAdmin` olur; yetki panelden verilip alınabilir.

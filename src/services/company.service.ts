@@ -162,6 +162,19 @@ const partnerRows = (partners: PartnerData[]) =>
     sortOrder: i,
   }));
 
+export const TAX_NUMBER_TAKEN_MESSAGE =
+  "Bu VKN/TCKN ile kayıtlı bir şirket zaten mevcut. Erişim için şirket sahibinden davet isteyin.";
+
+/**
+ * Sihirbazın 2. adımı için ön kontrol: VKN/TCKN başka bir şirkette kayıtlı mı?
+ * Yalnızca var/yok döner (şirket adı vb. sızdırılmaz); asıl güvence create'teki unique kısıtıdır.
+ */
+export async function isCompanyTaxNumberTaken(taxNumber: string) {
+  if (!/^\d{10,11}$/.test(taxNumber)) return false;
+  const found = await prisma.company.findUnique({ where: { taxNumber }, select: { id: true } });
+  return found !== null;
+}
+
 /**
  * Şirketi oluşturur, kullanıcıyı OWNER olarak ekler, türe özel varsayılan gider
  * kategorilerini, ortakları ve "Merkez Kasa" hesabını açar — tek transaction içinde.
@@ -191,7 +204,7 @@ export async function createCompanyForUser(userId: string, input: unknown) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
       throw new ServiceError(
         "CONFLICT",
-        "Bu VKN/TCKN ile kayıtlı bir şirket zaten var. Erişim için şirket sahibinden davet isteyin.",
+        TAX_NUMBER_TAKEN_MESSAGE,
         { taxNumber: ["Bu VKN/TCKN zaten kayıtlı"] },
       );
     }

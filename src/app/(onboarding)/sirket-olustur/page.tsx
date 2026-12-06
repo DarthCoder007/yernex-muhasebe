@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense, cache } from "react";
+import { ArrowLeftIcon } from "lucide-react";
 import { BrandLogo } from "@/components/brand";
+import { Button } from "@/components/ui/button";
+import { SwitchAccountButton } from "@/components/layout/switch-account-button";
 import { requireUser } from "@/lib/auth/session";
 import { listUserCompanies } from "@/services/company.service";
 import { CompanyWizard } from "./company-wizard";
@@ -11,11 +14,14 @@ export const metadata: Metadata = { title: "Yeni Şirket Oluştur" };
 export default function CreateCompanyPage() {
   return (
     <div className="min-h-screen bg-muted/40">
-      <header className="flex h-16 items-center justify-between border-b bg-background px-8">
+      <header className="flex min-h-16 flex-wrap items-center justify-between gap-3 border-b bg-background px-4 py-3 sm:px-8">
         <BrandLogo />
-        <Suspense>
-          <BackLink />
-        </Suspense>
+        <nav aria-label="Hesap" className="flex flex-wrap items-center gap-2">
+          <Suspense>
+            <BackToPanel />
+          </Suspense>
+          <SwitchAccountButton />
+        </nav>
       </header>
       <main className="mx-auto max-w-2xl px-6 py-12">
         <div className="mb-8 space-y-1.5">
@@ -28,6 +34,19 @@ export default function CreateCompanyPage() {
           </p>
         </div>
         <CompanyWizard />
+
+        {/* Alt gezinme: yanlış hesapla girildiyse ya da kurulumdan vazgeçildiyse çıkış yolu. */}
+        <footer className="mt-8 flex flex-col gap-3 rounded-xl border bg-background p-4 sm:flex-row sm:items-center sm:justify-between">
+          <Suspense fallback={<p className="h-5 w-56 animate-pulse rounded bg-muted" />}>
+            <SignedInAs />
+          </Suspense>
+          <div className="flex flex-wrap gap-2">
+            <Suspense>
+              <BackToPanel />
+            </Suspense>
+            <SwitchAccountButton variant="ghost" />
+          </div>
+        </footer>
       </main>
     </div>
   );
@@ -48,12 +67,22 @@ async function Greeting() {
   );
 }
 
-async function BackLink() {
+async function SignedInAs() {
+  const { user } = await getOnboardingContext();
+  return (
+    <p className="text-sm text-muted-foreground">
+      <span className="font-medium text-foreground">{user.email}</span> olarak giriş yaptınız. Yanlış hesapta mısınız?
+    </p>
+  );
+}
+
+/** Kullanıcının üyesi olduğu en az bir şirket varsa panele dönüş açıktır. */
+async function BackToPanel() {
   const { hasCompany } = await getOnboardingContext();
   if (!hasCompany) return null;
   return (
-    <Link href="/" className="text-sm text-muted-foreground hover:text-foreground">
-      Vazgeç ve panele dön
-    </Link>
+    <Button variant="ghost" render={<Link href="/" />}>
+      <ArrowLeftIcon /> Panele Dön
+    </Button>
   );
 }
