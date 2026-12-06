@@ -174,3 +174,32 @@ export async function commentRiskWithClaude(
     return null;
   }
 }
+
+// -----------------------------------------------------------------------------
+// V3-5 · What-If senaryo yorumu
+// -----------------------------------------------------------------------------
+
+const SCENARIO_SYSTEM = `Sen YERNEX'in finans danışmanısın. Sana bir şirketin gerçek verilerden hesaplanmış nakit tabanı (baseline) ve kullanıcının denediği "What-If" senaryosunun sonucu verilecek.
+Şirket sahibine en fazla 5 cümlelik, somut ve sakin bir Türkçe yorum yaz: senaryonun nakit ömrüne etkisini, en büyük kaldıracı ve nakdi korumak için ilk yapılacak işi söyle.
+Kurallar: Yalnızca verilen rakamları kullan, yeni rakam UYDURMA. Kesin vergi/hukuk tavsiyesi verme; personel maliyetlerinin tahmini olduğunu unutma.`;
+
+export async function commentScenarioWithClaude(
+  payload: unknown,
+  client: StrategyClient = new Anthropic({ timeout: 30_000, maxRetries: 1 }),
+  options: { model?: string } = {},
+): Promise<string | null> {
+  try {
+    const res = await client.messages.parse({
+      model: options.model ?? AI_MODEL,
+      max_tokens: 2_000,
+      system: SCENARIO_SYSTEM,
+      output_config: { effort: "low", format: zodOutputFormat(riskNoteSchema) },
+      messages: [{ role: "user", content: `<senaryo>\n${JSON.stringify(payload)}\n</senaryo>` }],
+    });
+    if (res.stop_reason === "refusal" || !res.parsed_output) return null;
+    return res.parsed_output.note.trim().slice(0, 1200) || null;
+  } catch (err) {
+    logAiError("scenario", err);
+    return null;
+  }
+}

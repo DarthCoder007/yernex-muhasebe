@@ -15,6 +15,7 @@ import { getDashboard, getKkegSummary } from "./report.service";
 import { getTaxCalendar } from "./tax-calendar.service";
 import { summarizeProposalsForAi } from "./proposal.service";
 import { getExpiringDocuments } from "./document.service";
+import { getTeamCost } from "./team.service";
 import { DOCUMENT_CATEGORY_LABEL, expiryLabel } from "@/lib/documents/expiry";
 
 export async function getTopExpenseCategories(companyId: string, from: string, to: string, limit = 3) {
@@ -33,7 +34,7 @@ export async function buildAiCompanyContext(actor: Actor): Promise<string> {
   try {
     const today = todayIstanbul();
     const from = `${today.slice(0, 4)}-01-01`;
-    const [profile, dash, kkeg, top, cal, funnel, docs] = await Promise.all([
+    const [profile, dash, kkeg, top, cal, funnel, docs, team] = await Promise.all([
       getCompanyProfile(actor.companyId),
       getDashboard(actor),
       getKkegSummary(actor),
@@ -41,6 +42,7 @@ export async function buildAiCompanyContext(actor: Actor): Promise<string> {
       getTaxCalendar(actor, { days: 15, pastDays: 0 }),
       summarizeProposalsForAi(actor.companyId, today),
       getExpiringDocuments(actor.companyId, today),
+      getTeamCost(actor.companyId),
     ]);
     const tl = (v: string) => formatMoney(v, "TRY");
     const runway = dash.burn.sustainable
@@ -61,6 +63,7 @@ export async function buildAiCompanyContext(actor: Actor): Promise<string> {
       `Süresi 30 gün içinde dolacak / yeni dolmuş evrak ve sözleşmeler: ${
         docs.map((d) => `${d.title} (${DOCUMENT_CATEGORY_LABEL[d.category]}${d.contactName ? `, ${d.contactName}` : ""}) bitiş ${d.expiryDate} — ${expiryLabel(d.daysLeft)}`).join("; ") || "yok"
       }`,
+      `Ekip: ${team.activeCount} aktif personel, aylık tahmini işveren maliyeti ${tl(team.monthlyTeamCost)}`,
     ];
     return lines.join("\n");
   } catch (err) {

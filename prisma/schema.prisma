@@ -153,6 +153,9 @@ model Company {
   proposals         Proposal[]
   projects          Project[]
   documents         CompanyDocument[]
+  employees         Employee[]
+  leaveRequests     LeaveRequest[]
+  goals             CompanyGoal[]
 }
 
 // -----------------------------------------------------------------------------
@@ -498,6 +501,7 @@ model Expense {
   isKkeg          Boolean @default(false) // Kanunen Kabul Edilmeyen Gider
   receiptImageUrl String?
   projectId       String? // V3 · Proje kârlılığı (opsiyonel)
+  payrollPeriod   String? @db.VarChar(7) // V3 · Toplu maaş gideri dönemi "YYYY-MM" (şirket başına tek)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -508,6 +512,7 @@ model Expense {
   project     Project?                @relation(fields: [projectId], references: [id], onDelete: SetNull)
   allocations TransactionAllocation[]
 
+  @@unique([companyId, payrollPeriod])
   @@index([companyId, expenseDate])
   @@index([companyId, categoryId])
   @@index([companyId, isKkeg])
@@ -707,4 +712,95 @@ model CompanyDocument {
 
   @@index([companyId, expiryDate])
   @@index([companyId, category])
+}
+
+// -----------------------------------------------------------------------------
+// V3.0 Faz 2 — Ekip & personel maliyeti, izinler, şirket hedefleri (OKR)
+// -----------------------------------------------------------------------------
+
+enum EmploymentType {
+  FULL_TIME
+  PART_TIME
+  CONTRACTOR
+}
+
+/// Personel kartı. Maliyetler aylık ve TL'dir; işveren maliyeti bordro gideri üretiminde toplanır.
+model Employee {
+  id              String         @id @default(cuid())
+  companyId       String
+  fullName        String
+  tckn            String?        @db.VarChar(11)
+  roleTitle       String?
+  department      String?
+  employmentType  EmploymentType @default(FULL_TIME)
+  grossSalary     Decimal        @db.Decimal(15, 2)
+  netSalary       Decimal        @db.Decimal(15, 2)
+  employerCost    Decimal        @db.Decimal(15, 2)
+  startDate       DateTime       @db.Date
+  endDate         DateTime?      @db.Date
+  annualLeaveDays Int            @default(14)
+  usedLeaveDays   Int            @default(0)
+  isActive        Boolean        @default(true)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  company Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  leaves  LeaveRequest[]
+
+  @@index([companyId, isActive])
+}
+
+enum LeaveType {
+  ANNUAL
+  SICK
+  UNPAID
+  OTHER
+}
+
+enum LeaveStatus {
+  APPROVED
+  PENDING
+  REJECTED
+}
+
+model LeaveRequest {
+  id         String      @id @default(cuid())
+  employeeId String
+  companyId  String
+  leaveType  LeaveType   @default(ANNUAL)
+  startDate  DateTime    @db.Date
+  endDate    DateTime    @db.Date
+  days       Int
+  status     LeaveStatus @default(PENDING)
+  notes      String?
+  createdAt  DateTime    @default(now())
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, startDate])
+  @@index([employeeId])
+}
+
+enum GoalMetricType {
+  REVENUE
+  NET_PROFIT
+  NEW_CUSTOMERS
+  RUNWAY_MONTHS
+}
+
+/// Dönemsel şirket hedefi; ilerleme canlı muhasebe verisinden hesaplanır.
+model CompanyGoal {
+  id          String         @id @default(cuid())
+  companyId   String
+  title       String
+  metricType  GoalMetricType
+  targetValue Decimal        @db.Decimal(15, 2)
+  periodLabel String         @db.VarChar(20) // "2026 Q4", "2026", "2026-11"
+  dueDate     DateTime?      @db.Date
+  createdAt   DateTime       @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
 }

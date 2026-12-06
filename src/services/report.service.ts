@@ -59,7 +59,7 @@ export type CashPosition = {
   fxSource: FxRates["source"];
 };
 
-async function getCashPosition(actor: Actor, fx: FxRates): Promise<CashPosition> {
+export async function getCashPosition(actor: Actor, fx: FxRates): Promise<CashPosition> {
   const accounts = await listAccounts(actor);
   let liquid = new Decimal(0);
   let card = new Decimal(0);

@@ -22,6 +22,10 @@ vi.mock("@/services/document.service", () => ({
   ]),
 }));
 
+vi.mock("@/services/team.service", () => ({
+  getTeamCost: vi.fn().mockResolvedValue({ monthlyTeamCost: "122500.00", activeCount: 2, avgCost: "61250.00" }),
+}));
+
 const { buildAiCompanyContext } = await import("@/services/ai-context.service");
 
 describe("YERNEX AI bağlamı (V3)", () => {
@@ -30,5 +34,6 @@ describe("YERNEX AI bağlamı (V3)", () => {
     expect(text).toMatch(/Teklifler \(CRM\): 3 açık teklif ₺45\.000,00; kazanma oranı %62,5/);
     expect(text).toContain("Ofis kira kontratı (Kira kontratı, Mülk A.Ş.) bitiş 2026-12-16 — 10 gün kaldı");
     expect(text).toContain("İmza sirküleri (İmza sirküleri) bitiş 2026-12-01 — 5 gün önce doldu");
+    expect(text).toMatch(/Ekip: 2 aktif personel, aylık tahmini işveren maliyeti ₺122\.500,00/);
   });
 });

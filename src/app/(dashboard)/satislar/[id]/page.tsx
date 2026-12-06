@@ -16,6 +16,8 @@ import { todayIstanbul } from "@/lib/validations/common";
 import { listAccounts } from "@/services/account.service";
 import { getTcmbRates } from "@/services/exchange-rate.service";
 import { getInvoice } from "@/services/invoice.service";
+import { listProjectOptions } from "@/services/project.service";
+import { ProjectLinkSelect } from "@/components/projects/project-link-select";
 import { addInvoicePaymentAction } from "../actions";
 
 export const metadata: Metadata = { title: "Fatura" };
@@ -39,6 +41,7 @@ export default async function InvoiceDetailPage({ params }: PageProps<"/satislar
     invoice.type !== "PROFORMA" &&
     (invoice.status === "ONAYLANDI" || invoice.status === "KISMI_ODENDI");
   const [accounts, fx] = payable ? await Promise.all([listAccounts(actor), getTcmbRates()]) : [[], null];
+  const projects = canWrite ? await listProjectOptions(actor) : [];
   const backHref = isSale ? "/satislar" : "/satislar?yon=alis";
   const docLabel = invoice.invoiceNumber ?? `${INVOICE_TYPE_LABEL[invoice.type]} taslağı`;
 
@@ -112,20 +115,23 @@ export default async function InvoiceDetailPage({ params }: PageProps<"/satislar
             </CardContent>
           </Card>
 
-          {(invoice.project || invoice.fromProposal) && (
-            <Card>
+          {(canWrite || invoice.project || invoice.fromProposal) && (
+            <Card data-testid="invoice-links">
               <CardHeader>
                 <CardTitle className="text-base">Bağlantılar</CardTitle>
               </CardHeader>
-              <CardContent className="space-y-2 text-sm">
-                {invoice.project && (
+              <CardContent className="space-y-3 text-sm">
+                <div className="grid gap-1.5">
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-muted-foreground">Proje</span>
-                    <Link href={`/projeler/${invoice.project.id}`} className="truncate font-medium hover:underline">
-                      {invoice.project.name}
-                    </Link>
+                    {invoice.project && (
+                      <Link href={`/projeler/${invoice.project.id}`} className="truncate font-medium hover:underline">
+                        {invoice.project.name}
+                      </Link>
+                    )}
                   </div>
-                )}
+                  {canWrite && <ProjectLinkSelect kind="invoices" recordId={invoice.id} projectId={invoice.project?.id ?? null} projects={projects} />}
+                </div>
                 {invoice.fromProposal && (
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-muted-foreground">Kaynak teklif</span>

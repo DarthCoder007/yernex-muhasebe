@@ -102,3 +102,27 @@ export function ExpiryBadge({ state, label }: { state: "NONE" | "VALID" | "EXPIR
     </Pill>
   );
 }
+
+// -----------------------------------------------------------------------------
+// V3 Faz 2 · İzin ve hedef rozetleri
+// -----------------------------------------------------------------------------
+
+const LEAVE_TONE = { APPROVED: "success", PENDING: "warn", REJECTED: "danger" } as const;
+const LEAVE_LABEL = { APPROVED: "Onaylandı", PENDING: "Bekliyor", REJECTED: "Reddedildi" } as const;
+
+export function LeaveStatusBadge({ status }: { status: keyof typeof LEAVE_TONE }) {
+  return <Pill tone={LEAVE_TONE[status]}>{LEAVE_LABEL[status]}</Pill>;
+}
+
+const GOAL_TONE = { ACHIEVED: "success", ON_TRACK: "info", BEHIND: "warn", NOT_STARTED: "neutral", MISSED: "danger" } as const;
+
+export function GoalStateBadge({ state, label }: { state: keyof typeof GOAL_TONE; label: string }) {
+  return <Pill tone={GOAL_TONE[state]}>{label}</Pill>;
+}
+
+/** Personel durumu: izinde / pasif / aktif */
+export function EmployeeStateBadge({ isActive, onLeave }: { isActive: boolean; onLeave: boolean }) {
+  if (!isActive) return <Pill tone="neutral">Ayrıldı</Pill>;
+  if (onLeave) return <Pill tone="warn">İzinde</Pill>;
+  return <Pill tone="success">Aktif</Pill>;
+}

@@ -20,6 +20,7 @@ import { listContactOptions } from "@/services/contact.service";
 import { getTcmbRates } from "@/services/exchange-rate.service";
 import { getExpenseStats, listExpenseCategories, listExpenses } from "@/services/expense.service";
 import { listProjectOptions } from "@/services/project.service";
+import { ProjectLinkSelect } from "@/components/projects/project-link-select";
 import { addExpensePaymentAction } from "./actions";
 
 export const metadata: Metadata = { title: "Giderler & Fişler" };
@@ -45,6 +46,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/giderle
     : [[], [], null, []];
   const today = todayIstanbul();
   const filtered = !!(kategori || durum || kkeg || q);
+  const showProject = projects.length > 0 || data.items.some((e) => e.project);
 
   const hrefFor = (page: number) => {
     const p = new URLSearchParams();
@@ -115,6 +117,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/giderle
                 <TableRow className="hover:bg-transparent">
                   <TableHead className="pl-6">Gider</TableHead>
                   <TableHead>Kategori</TableHead>
+                  {showProject && <TableHead>Proje</TableHead>}
                   <TableHead>Tarih</TableHead>
                   <TableHead>Durum</TableHead>
                   <TableHead className="text-right">KDV</TableHead>
@@ -159,6 +162,19 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/giderle
                           {e.isKkeg && <KkegBadge />}
                         </div>
                       </TableCell>
+                      {showProject && (
+                        <TableCell data-testid="expense-project">
+                          {canWrite ? (
+                            <ProjectLinkSelect kind="expenses" recordId={e.id} projectId={e.project?.id ?? null} projects={projects} className="w-40" compact />
+                          ) : e.project ? (
+                            <Link href={`/projeler/${e.project.id}`} className="text-sm hover:underline">
+                              {e.project.name}
+                            </Link>
+                          ) : (
+                            <span className="text-sm text-muted-foreground">—</span>
+                          )}
+                        </TableCell>
+                      )}
                       <TableCell className="text-sm tabular-nums">{formatDateTr(e.expenseDate)}</TableCell>
                       <TableCell>
                         <ExpenseStatusBadge status={e.status} />

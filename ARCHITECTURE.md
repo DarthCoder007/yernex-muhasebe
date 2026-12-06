@@ -32,6 +32,7 @@ Tarayıcı / (ileride) Masaüstü kabuğu
 - **Çok şirketli (multi-tenant):** Her iş kaydı `companyId` taşır; her servis çağrısı `authorize(actor, "read" | "write")` ile üyelik + rol doğrular.
 - **Roller:** `OWNER` · `ADMIN` · `ACCOUNTANT` (yazabilir) · `VIEWER` (salt okunur).
 - **Sistem rolü (V2):** `User.isSuperAdmin` → Üstün Göz (`/admin`). Şirket rolünden bağımsızdır; şirket verisine yalnızca **salt okunur** denetim erişimi verir.
+- **V3.0 Business OS:** muhasebe çekirdeği üzerinde İş & Operasyon (teklif, proje, evrak, ekip & maliyet) ve Strateji (pazar, risk, hedefler & What-If) modülleri, aynı servis/yetki kurallarıyla — özet §11.10.
 
 ## 2. Teknoloji Yığını
 
@@ -220,8 +221,8 @@ components/
 |---|---|
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint (next config) |
-| `npm test` | Vitest — 258 unit test |
-| `npm run test:e2e` | 552 kontrol (step3: 53 · step4: 92 · step5: 55 · step6: 58 · step7: 78 · step8: 16 sihirbaz gezinmesi / çıkış · step9: 45 pazar analizi + risk raporları · step10: 78 fiş tarama + ekstre içe aktarma + tekrarlayan fatura · step11: 77 teklif → fatura, proje kârlılığı, evrak kasası); `localhost:3123`'te çalışan sunucu gerektirir (`E2E_BASE_URL` ile değişir), kendi `e2e-…@test.invalid` verisini temizler (`E2E_KEEP=1` hariç). Supabase (Tokyo) gecikmesiyle ~10+ dk sürer; sunucuyu `YERNEX_AI_OFFLINE=1` ile başlatmak AI kredisi harcamaz |
+| `npm test` | Vitest — 274 unit test |
+| `npm run test:e2e` | 619 kontrol (step3: 53 · step4: 92 · step5: 55 · step6: 58 · step7: 78 · step8: 16 sihirbaz gezinmesi / çıkış · step9: 45 pazar analizi + risk raporları · step10: 78 fiş tarama + ekstre içe aktarma + tekrarlayan fatura · step11: 77 teklif → fatura, proje kârlılığı, evrak kasası · step12: 67 bordro maliyeti + mükerrer bordro, izinler, What-If runway, hedefler, geçmiş kaydı projeye bağlama); `localhost:3123`'te çalışan sunucu gerektirir (`E2E_BASE_URL` ile değişir), kendi `e2e-…@test.invalid` verisini temizler (`E2E_KEEP=1` hariç). Supabase (Tokyo) gecikmesiyle ~10+ dk sürer; sunucuyu `YERNEX_AI_OFFLINE=1` ile başlatmak AI kredisi harcamaz |
 | `npm run build` | üretim derlemesi (uyarısız) |
 
 ## 9. Ortam Değişkenleri
@@ -454,6 +455,52 @@ Menüde yeni grup **"İş & Operasyon"** (`NAV_OPS`) var: Teklifler (CRM), Proje
   - YERNEX AI canlı bağlamına süresi dolacak evrak listesi ve açık teklif / kazanma oranı satırları eklendi (§11.4).
 - UI `/evrak-kasasi`: istatistik kartları, durum sekmeleri, kategori filtresi, bitiş rozetleri (ikon + metin), "Evrak Yükle" diyaloğu (dosya veya https bağlantısı); VIEWER yükleyemez ve silemez.
 
+### 11.9 V3.0 Faz 2 · Ekip, Hedefler & What-If, kayıtları projeye bağlama
+Migration: `20261206200000_v3_team_goals_payroll` (yalnızca ekleme). Yeni tablolar: `Employee`, `LeaveRequest`, `CompanyGoal`; yeni enum'lar: `EmploymentType`, `LeaveType`, `LeaveStatus`, `GoalMetricType`. `Expense.payrollPeriod` ("YYYY-MM", boş bırakılabilir) + `@@unique([companyId, payrollPeriod])` mükerrer bordroyu veritabanında engeller (NULL değerler çakışmaz; normal giderler etkilenmez).
+Menü: "İş & Operasyon" → **Ekip & Maliyet** (`/ekip`); "Strateji & Karar Destek" → **Hedefler & Simülatör** (`/simulasyon`).
+
+**V3-4 · Ekip, izin & personel maliyeti** — `/api/v1/employees` (GET → `{ items, leaves, summary }`, POST), `/:id` (GET, PATCH, DELETE = pasife alma), `/calculate` (POST), `/generate-payroll-expense` (POST `{period?}`), `/leaves` (GET, POST), `/leaves/:id` (PATCH `{status: APPROVED|REJECTED}`, DELETE)
+- `lib/team/payroll` (saf, istemcide de çalışır):
+  - `estimateNetSalary`: brüt → **tahmini** net. Kesintiler: SGK işçi %14 + işsizlik %1 (tavan asgari ücretin 9 katı), ücret gelir vergisi tarifesi (190 bin / 400 bin / 1,5 M / 5,3 M; %15–40) yıllık ortalama matrahla, asgari ücret GV + damga istisnası ve damga vergisi ‰7,59. 2026 parametreleri `PAYROLL_PARAMS` içindedir (asgari ücret brüt 33.030 TL → net 28.075,50 TL) ve her yıl güncellenmelidir.
+  - `employerCost`: standart brüt × 1,225, teşvikli (5 puan) brüt × 1,175; serbest çalışanda maliyet brüte eşittir.
+  - `businessDaysBetween` (hafta sonu hariç), `leaveBalanceError`, `isOnLeave`.
+- Net ve işveren maliyeti boş bırakılırsa personel kaydında brütten hesaplanır; brüt değişince yeniden hesaplanır.
+- İzin: onaylı yıllık izin `usedLeaveDays`'ten koşullu SQL güncellemesiyle düşülür (`usedLeaveDays + gün <= annualLeaveDays`); hak yetmezse 422. Bekleyen izin onaylanınca düşülür; ikinci karar 409 alır. Onaylı yıllık izin silinirse günler iade edilir.
+- **Bordro gideri:** aktif personelin işveren maliyeti toplamı "Personel & Maaş Giderleri" kategorisine (yoksa oluşturulur) dönem sonu tarihli, %0 KDV'li, ödenmemiş tek gider olarak yazılır. Aynı dönem için önce kontrol edilir, ardından benzersiz anahtar uygulanır (P2002 → 409); eşzamanlı isteklerden yalnızca biri başarılı olur.
+- UI `/ekip`: KPI'lar (aylık toplam ekip maliyeti, aktif personel, izindekiler, bu ayın bordro gideri), personel tablosu, izin tablosu (onay / ret / sil), "Personel Ekle" (canlı brüt → net hesaplayıcı), "İzin Ekle", "Bu Ayın Maaş Giderini Oluştur". VIEWER salt okunur.
+- YERNEX AI canlı bağlamına ekip satırı eklendi (aktif personel + aylık işveren maliyeti).
+
+**V3-5 · Hedefler (OKR) & What-If simülatörü** — `/api/v1/simulation` (GET → `{ baseline, result, goals }`, POST parametreler + `withComment`), `/simulation/goals` (GET, POST), `/simulation/goals/:id` (DELETE)
+- Taban (`simulation.service.buildBaseline`): net nakit (`getCashPosition`, pano ile aynı kaynak) ve son 3 tam ayın onaylı satış ve alış faturaları ile giderlerinden ortalama aylık gelir/gider (KDV hariç, TL). Döviz cinsi gelir ve gider payları da hesaplanır. Bordro giderleri (`payrollPeriod`) tabandan çıkarılır; yerine aktif ekibin aylık işveren maliyeti eklenir, böylece maaş iki kez sayılmaz.
+- `lib/simulation/whatif.simulate` (saf, kaydırıcılar istemcide anlık):
+  - gelir = ort. gelir × (1 + gelir değişimi) × (1 + döviz geliri payı × kur artışı)
+  - gider = ort. gider × (1 + döviz gideri payı × kur artışı) + ekip maliyeti + yeni kişi × kişi başı maliyet
+  - yakım = gider − gelir; nakit = net nakit − tek seferlik harcama; runway = nakit / yakım (1 ondalık, aşağı yuvarlanır); nakit bitiş tarihi; 12 aylık projeksiyon.
+  - Sınırlar: yeni kişi 0–50, gelir değişimi −%50…+%100, kur artışı %0…+%50.
+- Senaryo yorumu: `commentScenarioWithClaude` (`ai-strategy`, yapılandırılmış çıktı). LLM kapalıysa veya hata verirse kural tabanlı Türkçe yorum (`scenarioCommentRules`: en büyük kaldıraç ve 6/12 ay eşikleri) kullanılır.
+- `lib/goals/progress`: dönem etiketleri "2026 Q4", "Q4 2026", "2026 H1", "2026", "2026-11". İlerleme canlı veriden hesaplanır:
+  - ciro: onaylı satış matrahı
+  - net kâr: ciro − alış − gider − bordro
+  - yeni müşteri: ilk onaylı satış faturası dönemde olan cariler
+  - nakit ömrü: mevcut runway; sürdürülebilirse hedefe ulaşılmış sayılır
+  - Durum: Ulaşıldı / Yolunda (geçen süre oranının ≥ %90'ı) / Geride / Başlamadı / Kaçırıldı.
+- UI `/simulasyon`: hedef kartları (ilerleme çubuğu, `role=progressbar`, durum rozeti), "Yeni Hedef" diyaloğu, What-If kartı (4 kaydırıcı + kişi başı maliyet, yakım / runway / bitiş tarihi, projeksiyon çubukları, "Yorumla").
+
+**V3-6 · Mevcut kayıtları projeye bağlama** — `PATCH /api/v1/invoices/:id/project`, `PATCH /api/v1/expenses/:id/project` (`{ projectId: string | null }`)
+- `project-link.linkRecordToProject`: yazma yetkisi gerekir; proje şirket içinde doğrulanır (`resolveProjectId`, aksi halde 404). Kayıt bulunamazsa 404. Bağlantı analitik bir etikettir; onaylı veya ödenmiş belgelerde de değiştirilebilir ve muhasebe tutarlarına dokunmaz.
+- UI: `ProjectLinkSelect`. Fatura detayındaki "Bağlantılar" kartı yazma yetkisi olanlara her zaman gösterilir. Gider tablosunda "Proje" sütunu var (VIEWER için salt metin).
+
+### 11.10 V3.0 özeti (Faz 1 & Faz 2)
+YERNEX, ön muhasebe çekirdeğinin üzerine bir **Business OS** katmanı ekler. Tüm modüller aynı kurallarla çalışır: servis katmanı (`authorize` + Zod), `/api/v1` REST, VIEWER için salt okuma, Obsidian & Emerald teması.
+| Faz | Modül | Sayfa | Çekirdek kural |
+|---|---|---|---|
+| 1 | CRM teklifleri | `/teklifler` | Kabul edilen teklif tek tıkla taslak faturaya dönüşür (CAS kilidi, mükerrer fatura yok) |
+| 1 | Proje kârlılığı | `/projeler` | Onaylı satış − (alış + gider) = net kâr, marj, bütçe gerçekleşmesi |
+| 1 | Evrak kasası | `/evrak-kasasi` | 30 gün içinde dolacak evraklar bildirim zilinde ve AI bağlamında |
+| 2 | Ekip & maliyet | `/ekip` | İşveren maliyeti ×1,225 / ×1,175; dönem başına tek bordro gideri (DB benzersiz anahtarı) |
+| 2 | Hedefler & What-If | `/simulasyon` | Gerçek veriden taban; işe alım, gelir, kur ve yatırım senaryosunda runway ve nakit bitiş tarihi |
+| 2 | Geçmiş kaydı projeye bağlama | fatura detayı, giderler | `PATCH …/:id/project`, tutarlara dokunmaz |
+
 ---
 
 ## 12. Yol Haritası
@@ -465,6 +512,7 @@ Menüde yeni grup **"İş & Operasyon"** (`NAV_OPS`) var: Teklifler (CRM), Proje
 - [x] **V2.1 Faz A:** Pazar & Rakip Analizi, Finansal Risk Raporları — §11.6
 - [x] **V2.1 Faz B:** AI Vision fiş okuma, banka ekstresi içe aktarma + eşleştirme, tekrarlayan faturalar — §11.7
 - [x] **V3.0 Faz 1:** CRM teklifleri (tek tıkla faturaya dönüşüm), proje kârlılığı, evrak & sözleşme kasası — §11.8
-- [ ] V3.0 sonraki fazlar: mevcut fatura/giderleri sonradan projeye bağlama, teklif revizyonu / e-posta ile gönderim
+- [x] **V3.0 Faz 2:** Ekip & personel maliyeti (izinler, tek tıkla bordro gideri), Hedefler (OKR) & What-If nakit ömrü simülatörü, geçmiş fatura/gideri projeye bağlama — §11.9, özet §11.10
+- [ ] V3.0 sonraki fazlar: teklif revizyonu / e-posta ile gönderim, resmî tatillerin izin hesabına eklenmesi, bordro parametrelerinin yıllık güncellenmesi (ayarlar ekranı)
 - [ ] Kod imzalama sertifikası (SmartScreen uyarısı) ve otomatik güncelleme (electron-updater)
 - [ ] Üretim: fiş deposunu Supabase Storage/S3'e taşıma, GİB e-Fatura entegratörü

@@ -25,3 +25,8 @@ export type ProjectInput = z.input<typeof projectSchema>;
 export const projectStatusSchema = z.object({
   status: z.enum(PROJECT_STATUSES, { error: "Durum PLANNING, ACTIVE, ON_HOLD veya COMPLETED olmalıdır" }),
 });
+
+/** Mevcut fatura / gideri projeye bağlama (null → bağlantıyı kaldır) */
+export const projectLinkSchema = z.object({
+  projectId: z.preprocess((v) => (v === "" || v === undefined ? null : v), z.string().max(40).nullable()),
+});
