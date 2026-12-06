@@ -18,7 +18,10 @@
     "electron:start": "electron .",
     "electron:env": "node scripts/desktop/copy-env.mjs",
     "electron:icon": "electron scripts/desktop/make-icon.mjs",
-    "electron:build": "npm run electron:prepare && electron-builder --win --x64"
+    "electron:build": "npm run electron:prepare && electron-builder --win --x64",
+    "dev:demo": "node scripts/demo/dev.mjs",
+    "demo:seed": "node scripts/demo/seed.mjs",
+    "demo:clean": "node scripts/demo/clean.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.15.0",

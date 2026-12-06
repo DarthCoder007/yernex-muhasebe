@@ -22,7 +22,12 @@ export function supportsServerFallback(model: string) {
   return /^claude-(opus-5|fable-5|mythos-5)/.test(model);
 }
 
+/**
+ * YERNEX_AI_OFFLINE=true → Anthropic'e hiç istek atılmaz; YERNEX AI deterministik Türkçe
+ * ayrıştırıcıyla (kural tabanlı) yanıt verir. Demo/test oturumlarında bakiye harcamamak için.
+ */
 export function llmEnabled() {
+  if (/^(1|true|yes)$/i.test(process.env.YERNEX_AI_OFFLINE?.trim() ?? "")) return false;
   return !!process.env.ANTHROPIC_API_KEY?.trim();
 }
 

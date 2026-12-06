@@ -1,7 +1,7 @@
 # YERNEX · Mimari Harita (System Outline)
 
 > Startup ve KOBİ'ler için akıllı ön muhasebe — *by Shevodesign*
-> Son güncelleme: 01.12.2026 · `master` = `gelistirme` @ `26c2ba3` (Adım 1–6)
+> Son güncelleme: 06.12.2026 · `master` = `gelistirme` · V1 (Adım 1–8) + **V2.0** (şirket türleri, Üstün Göz, vergi takvimi, YERNEX AI canlı bağlamı)
 
 ---
 
@@ -31,6 +31,7 @@ Tarayıcı / (ileride) Masaüstü kabuğu
 - **Para asla Float değildir:** DB'de `Decimal(15,2)` / kurlar `Decimal(18,6)`, uygulamada `decimal.js` (`src/lib/money.ts`).
 - **Çok şirketli (multi-tenant):** Her iş kaydı `companyId` taşır; her servis çağrısı `authorize(actor, "read" | "write")` ile üyelik + rol doğrular.
 - **Roller:** `OWNER` · `ADMIN` · `ACCOUNTANT` (yazabilir) · `VIEWER` (salt okunur).
+- **Sistem rolü (V2):** `User.isSuperAdmin` → Üstün Göz (`/admin`). Şirket rolünden bağımsızdır; şirket verisine yalnızca **salt okunur** denetim erişimi verir.
 
 ## 2. Teknoloji Yığını
 
@@ -38,12 +39,13 @@ Tarayıcı / (ileride) Masaüstü kabuğu
 |---|---|
 | Çatı | Next.js 16.4 (App Router, `cacheComponents`, `partialPrefetching`), React 19.3 |
 | Dil | TypeScript 5 (strict) |
-| UI | Tailwind CSS v4, shadcn/ui (Base UI tabanlı — `render` prop), lucide-react, sonner, next-themes |
+| UI | Tailwind CSS v4, shadcn/ui (Base UI tabanlı — `render` prop), lucide-react, sonner, next-themes, framer-motion (`components/motion`) |
 | Veri | Prisma 6 + PostgreSQL (Supabase) |
 | Auth | Kendi JWT oturumu (`jose`, HS256) + `bcryptjs` |
 | Doğrulama | Zod 4 (`src/lib/validations`) |
 | Rapor | ExcelJS (XLSX), CSV |
-| AI | `@anthropic-ai/sdk` (yapılandırılmış çıktı) + kural tabanlı Türkçe çözümleyici |
+| AI | `@anthropic-ai/sdk` (yapılandırılmış çıktı, varsayılan `claude-sonnet-5-5`) + kural tabanlı Türkçe çözümleyici |
+| Masaüstü | Electron 45 + electron-builder (NSIS + portable) |
 | Test | Vitest (unit) + Node `.mjs` E2E betikleri |
 
 ## 3. Dizin Yapısı
@@ -51,15 +53,20 @@ Tarayıcı / (ileride) Masaüstü kabuğu
 ```
 on-muhasebe/
 ├─ prisma/
-│  ├─ schema.prisma            # 10 model, 11 enum
-│  └─ migrations/              # init, invoice_series
+│  ├─ schema.prisma            # 13 model, 12 enum
+│  └─ migrations/              # init, invoice_series, v2_company_types_admin_tax_calendar
+├─ electron/                   # main.mjs (hibrit başlatma, bildirimler) — §10.6
+├─ scripts/
+│  ├─ desktop/                 # standalone hazırlama, after-pack, .env kopyalama, ikon
+│  └─ demo/                    # dev.mjs (AI çevrimdışı dev sunucu), seed.mjs, clean.mjs — §11.5
 ├─ src/
-│  ├─ proxy.ts                 # Next 16 "proxy" (eski middleware)
+│  ├─ proxy.ts                 # Next 16 "proxy" (eski middleware) + /admin için gerçek 403
 │  ├─ app/
 │  │  ├─ layout.tsx            # kök: fontlar (Geist), metadata (YERNEX), ThemeProvider
 │  │  ├─ globals.css           # tema token'ları (OKLCH), yx-lift / yx-rise yardımcıları
 │  │  ├─ (auth)/               # /giris, /kayit + actions.ts
-│  │  ├─ (onboarding)/         # /sirket-olustur + actions.ts
+│  │  ├─ (onboarding)/         # /sirket-olustur (türe göre dinamik sihirbaz), /sifre-degistir (zorunlu)
+│  │  ├─ forbidden.tsx         # forbidden() sayfası (authInterrupts)
 │  │  ├─ (dashboard)/          # oturum + aktif şirket gerektiren uygulama kabuğu
 │  │  │  ├─ layout.tsx         # Sidebar · Header · AiAssistantProvider · QuickDock
 │  │  │  ├─ page.tsx           # Genel Bakış (KPI'lar, gelir-gider grafiği)
@@ -68,11 +75,15 @@ on-muhasebe/
 │  │  │  ├─ cariler/           # liste, /[id] (ekstre)
 │  │  │  ├─ kasa-banka/        # hesaplar, hareketler, virman
 │  │  │  ├─ raporlar/          # mali müşavir raporu, dışa aktarım
-│  │  │  └─ ayarlar/
+│  │  │  ├─ vergi-takvimi/     # yükümlülük listesi + "Ödendi" işaretleme
+│  │  │  ├─ admin/             # Üstün Göz: KPI, kullanıcılar, şirketler, /sirketler/[id] denetim
+│  │  │  └─ ayarlar/           # şirket profili formu (tür, ortaklar, sermaye)
 │  │  └─ api/v1/**             # REST uç noktaları (bkz. §6)
 │  ├─ services/                # iş mantığı (bkz. §5)
 │  ├─ lib/
 │  │  ├─ ai/                   # intent-parser, prefill-store, types
+│  │  ├─ tax/                  # tax-calendar (saf: tatil/hafta sonu kaydırma), income-tax
+│  │  ├─ company-types.ts      # 4 tür meta verisi, LTD/AS → LIMITED/ANONIM normalizasyonu
 │  │  ├─ api/handler.ts        # withActor, readBody, hata → HTTP eşlemesi
 │  │  ├─ auth/                 # jwt, password, session
 │  │  ├─ validations/          # zod şemaları (tax-id, iban, invoice, expense…)
@@ -83,8 +94,8 @@ on-muhasebe/
 │  └─ components/              # bkz. §7
 ├─ storage/                    # yüklenen fişler (git'te yok)
 └─ tests/
-   ├─ unit/                    # 136 test (vergi motoru, rapor, AI çözümleyici…)
-   └─ e2e/                     # step3–6: 258 kontrol, canlı sunucuya karşı
+   ├─ unit/                    # 155 test (vergi motoru, rapor, AI çözümleyici, V2…)
+   └─ e2e/                     # step3–7: 336 kontrol, canlı sunucuya karşı
 ```
 
 ## 4. Veri Modeli (Prisma)
@@ -114,6 +125,11 @@ User ──< CompanyMember >── Company
 | `Expense` | Gider/fiş, KKEG, ödeme durumu, fiş dosyası | — |
 | `Transaction` | Para hareketi; bakiye değişimi bunun üzerinden | — |
 | `TransactionAllocation` | Bir hareketin hangi fatura/gideri ne kadar kapattığı | `onDelete: Restrict` belgelere |
+| `CompanyPartner` (V2) | Ortak / yönetim kurulu üyesi (`PartnerKind`), pay oranı | ortak payları toplamı %100 |
+| `TaxObligationStatus` (V2) | Vergi takvimi yükümlülüğünün "Ödendi" kaydı | `@@unique(companyId, key)` — ör. `KDV:2026-11` |
+| `AdminAuditLog` (V2) | Üstün Göz işlemleri (askıya alma, geçici şifre, yetki) | aktör + hedef kullanıcı |
+
+V2 alan eklemeleri: `Company.type` = `CompanyType` (`SAHIS` · `LIMITED` · `ANONIM` · `ORTAKLIK`; eski `LTD`/`AS` migration'da yeniden adlandırıldı), `Company.capital`; `User.isActive` (askıya alma), `isSuperAdmin`, `mustChangePassword` (geçici şifre), `passwordChangedAt` (eski oturumları geçersiz kılar), `lastSeenAt`.
 
 Durum makineleri: `InvoiceStatus` TASLAK → ONAYLANDI → KISMI_ODENDI → ODENDI (veya IPTAL); `ExpenseStatus` ODENMEDI → KISMI_ODENDI → ODENDI (veya IPTAL).
 
@@ -134,7 +150,11 @@ Durum makineleri: `InvoiceStatus` TASLAK → ONAYLANDI → KISMI_ODENDI → ODEN
 | `report.service.ts` | dashboard, mali müşavir raporu, KDV özeti, vadesi geçenler, nakit tahmini, KKEG |
 | `report-export.ts` | CSV / XLSX üretimi |
 | `ai-assistant.service.ts` | `runAssistant`: niyet → yanıt + form ön doldurma aksiyonu; VIEWER koruması |
-| `ai-llm.ts` | Claude çağrısı (`messages.parse` + Zod şeması), hata/ret → kural modu |
+| `ai-llm.ts` | Claude çağrısı (`messages.parse` + Zod şeması), hata/ret → kural modu; `llmEnabled()` `YERNEX_AI_OFFLINE` anahtarına uyar |
+| `ai-context.service.ts` (V2) | `buildAiCompanyContext`: sistem prompt'una canlı şirket özeti |
+| `company-insights.service.ts` (V2) | türe göre gelir/kurumlar vergisi ve kâr dağıtımı içgörüleri |
+| `tax-calendar.service.ts` (V2) | `getTaxCalendar`, `setTaxObligationStatus`, `getNotifications` |
+| `admin.service.ts` (V2) | `requireSuperAdmin`, genel bakış, kullanıcı/şirket listeleri, askıya alma, geçici şifre, denetim |
 
 **Hata sözleşmesi:** `ServiceError(code)` → `VALIDATION` 422 · `UNAUTHORIZED` 401 · `FORBIDDEN` 403 · `NOT_FOUND` 404 · `CONFLICT` 409.
 
@@ -159,6 +179,14 @@ Zarf: başarı `{ data }`, hata `{ error: { code, message, fieldErrors? } }`. T�
 | `/exchange-rates` | GET |
 | `/reports/dashboard` · `/reports/accountant` · `/reports/export` | GET |
 | `/ai-assistant` | POST `{ message, command? }` |
+| `/auth/change-password` (V2) | POST |
+| `/company` · `/company/insights` (V2) | GET, PATCH · GET |
+| `/tax-calendar` · `/notifications` (V2) | GET, POST · GET |
+| `/admin/overview` · `/admin/users` · `/admin/companies` (V2) | GET |
+| `/admin/users/[id]` · `/admin/users/[id]/reset-password` (V2) | PATCH · POST |
+| `/admin/companies/[id]/audit` (V2) | GET |
+
+`/admin/**` uç noktaları süper admin değilse 403 döner (`requireSuperAdmin`).
 
 ## 7. UI Bileşenleri (`src/components`)
 
@@ -176,7 +204,10 @@ components/
 ├─ finance/     # amounts, payment-dialog, status-badges
 ├─ forms/       # field, form-alert, money-input (TR biçimli tutar)
 ├─ dashboard/   # income-expense-chart
-└─ reports/     # export-buttons, period-picker
+├─ reports/     # export-buttons, period-picker
+├─ company/     # company-type-notes, partners-editor (V2)
+├─ tax/         # tax-calendar-list, company-insights-card (V2)
+└─ motion/      # framer-motion sarmalayıcıları: sayfa geçişi, kademeli giriş, whileTap (V2)
 ```
 
 **Tema:** Renkler `globals.css` içinde `:root` / `.dark` OKLCH token'ları olarak tanımlı (shadcn sözleşmesi: `--background`, `--primary`, `--card`, `--ring`…). Tema değişikliği bileşen koduna dokunmadan token + yardımcı sınıf (`yx-*`) katmanında yapılır.
@@ -189,8 +220,8 @@ components/
 |---|---|
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint (next config) |
-| `npm test` | Vitest — 136 unit test |
-| `npm run test:e2e` | 258 kontrol (step3: 53 · step4: 92 · step5: 55 · step6: 58); `localhost:3123`'te çalışan `next start` gerektirir, kendi verisini temizler (`E2E_KEEP=1` hariç) |
+| `npm test` | Vitest — 155 unit test |
+| `npm run test:e2e` | 336 kontrol (step3: 53 · step4: 92 · step5: 55 · step6: 58 · step7: 78); `localhost:3123`'te çalışan sunucu gerektirir (`E2E_BASE_URL` ile değişir), kendi `e2e-…@test.invalid` verisini temizler (`E2E_KEEP=1` hariç). Supabase (Tokyo) gecikmesiyle ~10+ dk sürer; sunucuyu `YERNEX_AI_OFFLINE=1` ile başlatmak AI kredisi harcamaz |
 | `npm run build` | üretim derlemesi (uyarısız) |
 
 ## 9. Ortam Değişkenleri
@@ -200,8 +231,12 @@ components/
 | `DATABASE_URL` | evet | PostgreSQL bağlantısı |
 | `AUTH_SECRET` | evet | JWT imzalama anahtarı |
 | `ANTHROPIC_API_KEY` | hayır | boşsa AI asistan kural modunda çalışır |
-| `AI_MODEL` | hayır | varsayılan `claude-opus-5-5` |
+| `AI_MODEL` | hayır | varsayılan `claude-sonnet-5-5` |
+| `YERNEX_AI_OFFLINE` | hayır | `1`/`true`/`yes` → Anthropic'e hiç istek atılmaz, kural tabanlı yanıt (demo/test) |
+| `SUPER_ADMIN_EMAIL` | hayır | virgülle ayrılmış e-postalar; giriş yapınca otomatik süper admin |
+| `DATABASE_CONNECTION_LIMIT` | hayır | Prisma havuz sınırı (varsayılan 5, Supabase pooler için) |
 | `STORAGE_DIR` | hayır | fiş dosyaları dizini (varsayılan `./storage`) |
+| `YERNEX_REMOTE_URL` | hayır | masaüstü: yerel sunucu yerine uzak adresi aç (SaaS modu) |
 
 ---
 
@@ -257,9 +292,48 @@ A1/A2'de `DATABASE_URL` ve `AUTH_SECRET` kurulum paketinin içine girer ve **pak
 
 ---
 
-## 11. Yol Haritası
+## 11. V2.0 Mimarisi
+
+### 11.1 Şirket türleri
+| Tür | Kimlik | Ek alanlar |
+|---|---|---|
+| `SAHIS` · Şahıs işletmesi | 11 haneli TCKN | — |
+| `LIMITED` · Ltd. Şti. | VKN + MERSİS + Ticaret Sicil | ortaklar (pay toplamı %100), sermaye |
+| `ANONIM` · A.Ş. | VKN + MERSİS + Ticaret Sicil | hissedarlar + yönetim kurulu (paysız olabilir), sermaye |
+| `ORTAKLIK` · Adi / Kolektif / Komandit | ortaklık VKN'si | ortak payları |
+
+Tür meta verisi ve varsayılan gider kategorileri `lib/company-types.ts`'te; doğrulama `lib/validations/company.ts`'te. Eski `LTD`/`AS` girdileri `normalizeCompanyType` ile yeni değerlere çevrilir. Sihirbaz (`/sirket-olustur`) ve Ayarlar formu türe göre alanları dinamik gösterir; Genel Bakış ve Raporlar'da türe özel vergi içgörüleri (`company-insights.service`) yer alır.
+
+### 11.2 Üstün Göz (`/admin`)
+- Yetki: `SUPER_ADMIN_EMAIL` ile giriş yapan kullanıcı `isSuperAdmin` olur; yetki panelden verilip alınabilir.
+- `proxy.ts`, akış başlamadan yetkiyi doğrular ve **gerçek HTTP 403** döner (sayfa içi `forbidden()` Suspense yüzünden 200 dönerdi).
+- İşlevler: KPI'lar, kullanıcı tablosu (askıya alma, geçici şifre → `/sifre-degistir` zorunlu, yetki ver/al), şirket tablosu, salt okunur şirket denetimi (`/admin/sirketler/[id]`). Her işlem `AdminAuditLog`'a yazılır.
+
+### 11.3 Vergi takvimi
+- `lib/tax/tax-calendar.ts` saf fonksiyonlarla türe göre yükümlülükleri üretir: Muhtasar, KDV, SGK / Bağ-Kur, geçici vergi, yıllık beyanname.
+- Son gün hafta sonuna veya resmi tatile denk gelirse sonraki iş gününe kaydırılır.
+- `tax-calendar.service` canlı KDV ve stopaj tutarlarını ekler; "Ödendi" durumu `TaxObligationStatus`'ta tutulur.
+- Bildirim zili (`notification-bell`) `/api/v1/notifications`'ı okur; masaüstünde Electron bildirimi de gösterilir.
+
+### 11.4 YERNEX AI canlı bağlamı
+- Varsayılan model `claude-sonnet-5-5` (`AI_MODEL`). Sunucu tarafı fallback yalnızca destekleyen modellerde açılır (`supportsServerFallback`).
+- `ai-context.service.buildAiCompanyContext` sistem prompt'una canlı özet ekler: şirket türü, net nakit, burn/runway, bu ayın KDV'si, yılbaşından bu yana KKEG, en büyük 3 gider kategorisi, önümüzdeki 15 günün vergi takvimi. Hata olursa boş döner; AI çağrısı özetsiz devam eder.
+- **Çevrimdışı anahtar:** `YERNEX_AI_OFFLINE=true` → `llmEnabled()` false döner; asistan deterministik Türkçe ayrıştırıcıyla aynı JSON aksiyon şemasını üretir. Demo ve E2E oturumlarında API kredisi harcamamak için.
+
+### 11.5 Demo betikleri (`scripts/demo/`)
+| Komut | İş |
+|---|---|
+| `npm run dev:demo` | `next dev` (port 3000, `PORT` ile değişir), `YERNEX_AI_OFFLINE=true` |
+| `npm run demo:seed` | Uygulamanın kendi API'si üzerinden 1 demo kullanıcı, 1 Limited Şirket, 3 cari, 2 satış faturası, 2 gider oluşturur. Önce eski demo verisini siler. Adres: `DEMO_BASE_URL` |
+| `npm run demo:clean` | Yalnızca `demo-test@yernex-demo.invalid` kullanıcısının üyesi olduğu **ve** adı `DEMO-` ile başlayan şirketleri, ardından demo kullanıcıyı siler |
+
+---
+
+## 12. Yol Haritası
 - [x] Adım 1–6: çekirdek ön muhasebe, raporlar, YERNEX marka, AI asistan
 - [x] Adım 7: **Obsidian & Emerald** teması — OKLCH token'ları (`globals.css`), varsayılan koyu + açık tema (`theme-provider`, `theme-toggle`), hareket sistemi (`--ease-spring`, `yx-page` / `yx-stagger` / `yx-lift` / `yx-edge`), KPI `CountUp`, sayfa geçişi (`(dashboard)/template.tsx`)
 - [x] Adım 8: Electron masaüstü (hibrit: gömülü / uzak) — §10.6
+- [x] **V2.0:** 4 şirket türü, Üstün Göz (`/admin`), vergi takvimi + bildirimler, YERNEX AI canlı bağlamı, framer-motion — §11
+- [x] Çevrimdışı AI anahtarı (`YERNEX_AI_OFFLINE`) ve demo betikleri — §11.4, §11.5
 - [ ] Kod imzalama sertifikası (SmartScreen uyarısı) ve otomatik güncelleme (electron-updater)
 - [ ] Üretim: fiş deposunu Supabase Storage/S3'e taşıma, GİB e-Fatura entegratörü
