@@ -4,12 +4,12 @@ YERNEX is a full-stack **pre-accounting and business management platform** for T
 
 ## 📈 Economic Focus
 
-Small companies usually fail because they run out of cash, not because they lack sales. YERNEX puts the numbers behind that risk in one place:
+A growing company can be profitable on paper and still run out of cash. YERNEX puts the numbers behind that risk in one place:
 
 - **Liquidity:** burn rate, runway and cash forecast
 - **Credit risk:** overdue receivables and customer balances
 - **Tax exposure:** VAT position, non-deductible expenses and tax calendar
-- **Scenarios:** what-if simulation of hiring, costs and revenue on cash runway
+- **Scenarios:** what-if simulator that shows how hiring, revenue changes, exchange-rate shocks and one-off spending affect cash runway
 
 ## ✨ Features
 
