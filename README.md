@@ -2,6 +2,15 @@
 
 YERNEX is a full-stack **pre-accounting and business management platform** for Turkish startups and small businesses. It covers invoicing, cash management, tax tracking and reporting, with an AI assistant on top. It runs in the browser and as a Windows desktop app.
 
+## 📈 Economic Focus
+
+Small companies usually fail because they run out of cash, not because they lack sales. YERNEX puts the numbers behind that risk in one place:
+
+- **Liquidity:** burn rate, runway and cash forecast
+- **Credit risk:** overdue receivables and customer balances
+- **Tax exposure:** VAT position, non-deductible expenses and tax calendar
+- **Scenarios:** what-if simulation of hiring, costs and revenue on cash runway
+
 ## ✨ Features
 
 - **Dashboard** – KPIs, cash flow, burn rate and runway
@@ -21,11 +30,11 @@ YERNEX is a full-stack **pre-accounting and business management platform** for T
 - Relational data model with **Prisma + PostgreSQL**
 - Custom JWT sessions (`jose`) with `bcryptjs` password hashing; input validation with **Zod**
 - Precise money arithmetic with `decimal.js`
-- Unit tests (Vitest) and end-to-end test scripts
+- 270+ unit tests (Vitest) and end-to-end test scripts covering the main flows
 
 ## 🛠 Tech Stack
 
-Next.js · React · TypeScript (strict) · Tailwind CSS · shadcn/ui · Prisma · PostgreSQL (Supabase) · Zod · ExcelJS · Anthropic Claude API · Electron · Vitest
+Next.js 16 · React 19 · TypeScript (strict) · Tailwind CSS · shadcn/ui · Prisma · PostgreSQL (Supabase) · Zod · ExcelJS · Anthropic Claude API · Electron · Vitest
 
 ## 🚀 Getting Started
 
